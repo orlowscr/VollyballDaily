@@ -1,0 +1,32 @@
+{
+  "name": "sixth-rotation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
+    "start": "node server/index.ts",
+    "test": "node scripts/check.ts",
+    "typecheck": "tsc --noEmit",
+    "balance": "node scripts/balance.ts",
+    "roster:check": "node scripts/import-roster.ts --check",
+    "roster:import": "node scripts/import-roster.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "5.9",
+    "vite": "^8.4.6"
+  }
+}

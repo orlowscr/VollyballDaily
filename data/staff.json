@@ -1,0 +1,18 @@
+[
+{"id":"m-ruth-lamplin","name":"Ruth Lamplin","schoolId":"beacon","role":"Manager","note":"Runs the ball cart and the morale"},
+{"id":"m-petra-voll","name":"Petra Voll","schoolId":"ironvale","role":"Manager","note":"Keeps block charts to the centimetre"},
+{"id":"m-sid-harker","name":"Sid Harker","schoolId":"saltmarsh","role":"Manager","note":"Packs for five sets every time"},
+{"id":"m-lola-brandt","name":"Lola Brandish","schoolId":"cinder","role":"Manager","note":"The only voice that slows them down"},
+{"id":"m-ingrid-solle","name":"Ingrid Solle","schoolId":"northgale","role":"Analyst","note":"Radar gun, clipboard, thermos"},
+{"id":"m-piet-arlo","name":"Piet Arlo","schoolId":"larkspur","role":"Manager","note":"Second violin, first aid"},
+{"id":"m-dot-gravel","name":"Mabel Gravell","schoolId":"quarry","role":"Manager","note":"Orders the extra-long jerseys"},
+{"id":"m-elio-march","name":"Elio Marchand","schoolId":"suncourt","role":"Analyst","note":"Cuts opponent film overnight"},
+{"id":"m-fern-ito","name":"Fern Ibarra","schoolId":"mosswood","role":"Manager","note":"Explains the rules, still"},
+{"id":"m-gil-santos","name":"Gil Santos","schoolId":"tramline","role":"Manager","note":"Always knows the last train home"},
+{"id":"m-edith-crow","name":"Edith Marrow","schoolId":"vesper","role":"Analyst","note":"Finishes Lucius's notebook when it is full"},
+{"id":"m-hattie-crop","name":"Hattie Cropper","schoolId":"dunmere","role":"Manager","note":"Brings lunch for both teams"},
+{"id":"m-noel-west","name":"Noel West","schoolId":"stillwater","role":"Manager","note":"Speaks for Yara in interviews"},
+{"id":"m-bea-larkin","name":"Bea Larkin","schoolId":"kitebridge","role":"Manager","note":"Chalks the jump wall"},
+{"id":"m-otto-keel","name":"Otto Keel","schoolId":"obsidian","role":"Quartermaster","note":"Inspects shoelaces"},
+{"id":"m-vera-sting","name":"Vera Sting","schoolId":"thornfield","role":"Manager","note":"Writes the opponents polite notes"}
+]

@@ -1,0 +1,24 @@
+{
+  "roster": { "caps": { "S": 2, "OH": 3, "OPP": 2, "MB": 3, "LI": 1 } },
+  "balance": {
+    "bonusCap": 0.12, "stackDecay": 0.6,
+    "captainAura": 0.012, "captainPerTec": 0.0002,
+    "aceAttack": 0.05, "aceServe": 0.03, "aceShare": 1.35,
+    "planCounter": 0.022, "coachPlanBonus": 0.012,
+    "momentum": 0.022, "fatigueMax": 0.2
+  },
+  "rankedRunsPerDay": 1,
+  "draft": { "teams": 16, "rumbleRounds": 4 },
+  "auction": { "rivals": 5, "budget": 1000, "minBid": 10, "increments": [10, 25, 50], "timerSeconds": 15, "graceSeconds": 5, "extraLots": 10 },
+  "create": { "spins": 9, "liberoSpins": 8, "rerolls": 3 },
+  "dream": { "coachDeal": 3, "poolSize": 4, "rerolls": 3 },
+  "points": {
+    "matchWin": 5,
+    "auction6": { "champion": 100, "runnerUp": 60, "semi": 35, "league": 15 },
+    "draft16": { "champion": 150, "runnerUp": 90, "semi": 60, "rumble": 35, "groups": 15 },
+    "spin20": { "champion": 200, "runnerUp": 120, "semi": 80, "quarter": 50, "r16": 30, "qualifying": 10 },
+    "schools16": { "champion": 130, "runnerUp": 80, "semi": 50, "quarter": 30, "groups": 15 },
+    "qualifier4": { "out": 15 },
+    "nationals16": { "champion": 200, "runnerUp": 120, "semi": 80, "quarter": 55, "r16": 35 }
+  }
+}
