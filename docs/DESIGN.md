@@ -15,7 +15,7 @@ Text at least 13px, targets at least 44px, contrast 4.5:1, no looping animation,
 - Accent means: the primary action, the current tab, "you". One primary button per screen. If everything is orange, nothing is.
 - Type: Archivo Variable. Headings weight 800, slightly wide, sentence case. Small labels 13px uppercase, letter-spacing .06em, muted. Body 16px.
 - Shape: radius 4px on controls and panels, 1px `--line` borders, no shadows, gradients, coloured stripes, dashes, textures or emblems. Panels only when something is a real object (a player, a lot, a match); otherwise rows with rules.
-- Headshots: each player has a square headshot slot (radius 4px, object-fit cover, face kept near the top). With no file it shows his initials on --panel-2. Never draw faces, never download or link to pictures from other sites, and never show a broken image. No crests or emblems.
+- Headshots: each player has a square headshot slot (radius 4px, object-fit cover, face kept near the top). With no file it shows an original avatar built from his name (web/src/avatar.ts), in neutral tones and never modelled on the character. Never download or link to pictures from other sites, and never show a broken image. No crests or emblems.
 - Column: 960px, wide tables and the draft board up to 1240px. Spacing 8/12/16/24/40.
 - Words: short. Cut every sentence that a user would not miss. No motto or flavour text.
 - Player card (`PlayerCard`) everywhere: name (bold) / position and TEAM on the line under it / total at right / six stats in one row `PWR JMP STA GS TEC SPD` with the number under each label. 5 in bright text, 1-2 muted. Selecting a card opens the same card larger with the full team name, coach and the teammates already in your squad.

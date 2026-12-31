@@ -1,7 +1,8 @@
 /** Shared text helpers and interface pieces. See docs/DESIGN.md for the rules they follow. */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ActiveSynergy, Coach, Condition, Effect, Player, Pos, Skill, StatKey, Stats, Synergy, TeamReport, TeamSetup } from '../../shared/types.ts';
 import { db } from '../../shared/db.ts';
+import { avatar } from './avatar.ts';
 import { message } from './api.ts';
 import { Link } from './router.tsx';
 
@@ -108,15 +109,18 @@ export function useAction() {
 
 /* ---------- headshots ---------- */
 const heads = new Map<string, string>();
-/** Fills the player id -> picture url map. Called once at start; without it every player shows initials. */
+/** Fills the player id -> picture url map. Called once at start; without it every player shows his avatar. */
 export const setHeadshots = (m: unknown) => { heads.clear(); if (m && typeof m === 'object') for (const [id, url] of Object.entries(m)) if (typeof url === 'string' && url) heads.set(id, url); };
 export const initials = (name: string) => { const w = name.trim().split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? '') + (w.length > 1 ? w.at(-1)![0] : '')).toUpperCase(); };
-/** A fixed square with initials, for accounts and players without a picture. */
+/** A fixed square with initials, for accounts. */
 export const Initials = ({ name, size = 40 }: { name: string; size?: number }) => <span className="face" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.max(13, Math.round(size * .34)) }}>{initials(name)}</span>;
-/** The player's own picture when the user supplied one, otherwise his initials in the same square. */
-export function Headshot({ player: p, size = 40 }: { player: Pick<Player, 'id' | 'name'>; size?: number }) {
+const Avatar = memo(({ name, schoolId, size }: { name: string; schoolId: string; size: number }) => <svg className="face avatar" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+  {avatar(name, Math.max(0, [...db.schools.keys()].indexOf(schoolId))).shapes.map((s, i) => <path key={i} d={s.d} fill={s.fill ?? 'none'} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" strokeLinejoin="round" />)}
+</svg>);
+/** The player's own picture when the user supplied one, otherwise his avatar in the same square. */
+export function Headshot({ player: p, size = 40 }: { player: Pick<Player, 'id' | 'name' | 'schoolId'>; size?: number }) {
   const url = heads.get(p.id), [failed, setFailed] = useState<string>();
-  return url && url !== failed ? <img className="face" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" onError={() => setFailed(url)} /> : <Initials name={p.name} size={size} />;
+  return url && url !== failed ? <img className="face" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" onError={() => setFailed(url)} /> : <Avatar name={p.name} schoolId={p.schoolId} size={size} />;
 }
 
 /* ---------- players ---------- */

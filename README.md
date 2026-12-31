@@ -45,7 +45,7 @@ To change the cast, edit `rosters/my-roster.csv` and `rosters/my-coaches.csv`, t
 
 ## Headshots
 
-Put a picture named after the character in `headshots/`, for example `Tobio Kageyama.jpg`. Without one, the game shows initials. That folder is not committed. Only use pictures you have the right to use.
+Put a picture named after the character in `headshots/`, for example `Tobio Kageyama.jpg`. Without one, the game shows an original avatar, drawn from the player's name in `web/src/avatar.ts`. Avatars are not meant to look like the characters. That folder is not committed. Only use pictures you have the right to use.
 
 ## Deploy
 

@@ -277,7 +277,7 @@ button.cell:hover { background: var(--panel-2); }
   .box th, .box td { padding: 6px 3px; }
   .box th { letter-spacing: 0; overflow-wrap: normal; }
   .box .who-cell { gap: 6px; }
-  .box .face:not(img) { display: none; }
+  .box .face:not(img, .avatar) { display: none; }
   .deck { padding: 8px 12px; }
   .controls { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 8px; }
   .controls .btn { min-width: 0; padding-inline: 4px; font-size: 14px; }
