@@ -3,21 +3,21 @@ import { useState } from 'react';
 import type { BestTeam, BoardRow, Profile as P } from '../../../universes/blue-lock/api.ts';
 import type { ModeId } from '../../../universes/blue-lock/modes.ts';
 import { PLACE } from '../../../universes/blue-lock/cup.ts';
-import { TACTICS, type Player } from '../../../universes/blue-lock/rules.ts';
+import { groupName, TACTICS, type Player } from '../../../universes/blue-lock/rules.ts';
 import { post, useLoad } from '../api.ts';
 import { GuestButton } from '../pages/auth.tsx';
 import { Link, navigate } from '../router.tsx';
+import { BoardPick, Standings, type Period } from '../standings.tsx';
 import { useSession } from '../session.tsx';
 import { Choice, day, Dialog, Empty, Failure, Initials, Loading, nf, Note, Page, plural, Section, useAction, You } from '../ui.tsx';
-import { Five, Formation5, MODE, MODES, PlayerDialog } from './parts.tsx';
-type Period = 'daily' | 'all';
+import { Face, Five, Formation5, MODE, MODES, PlayerDialog } from './parts.tsx';
 export function Boards() {
   const { me } = useSession(), [period, setPeriod] = useState<Period>('daily'), [mode, setMode] = useState<ModeId | 'all'>('all'), [seen, setSeen] = useState<BoardRow | null>(null), { data, error, reload } = useLoad<{ rows: BoardRow[]; me?: BoardRow }>(`/u/blue-lock/leaderboard?period=${period}&mode=${mode}`);
-  const row = (r: BoardRow) => <tr key={r.userId} className={r.me ? 'me' : ''}><td className="rank">{r.rank}</td><th scope="row"><Link className="person" to={`/profile/${r.userId}`}><Initials name={r.name} /><span className="pname"><strong>{r.name}{r.me && <> <You /></>}</strong><small>{plural(r.runs, 'run')}{r.titles > 0 && `, ${plural(r.titles, 'title')}`}</small>{r.best && <small>{r.best.team.formation}, {TACTICS[r.best.team.tactic].name}</small>}</span></Link></th><td className="see">{r.best && <button type="button" className="btn" aria-label={`${r.name}'s team`} onClick={() => setSeen(r)}>Team</button>}</td><td className="num"><b>{nf(r.points)}</b></td></tr>;
   return <Page title="Leaderboard" intro="Your first run in each Blue Lock mode every day counts here." actions={!me || me.guest ? <Link className="btn primary" to="/signup">Sign up to rank</Link> : undefined}>
-    <div className="board-switch"><Choice<Period> label="Daily or all time" value={period} onChange={setPeriod} options={[{ id: 'daily', name: 'Daily' }, { id: 'all', name: 'All time' }]} /></div>
-    <div className="filters"><label className="short">Mode<select value={mode} onChange={e => setMode(e.target.value as ModeId | 'all')}><option value="all">All modes</option>{MODES.map(m => <option key={m} value={m}>{MODE[m].name}</option>)}</select></label></div>
-    {error ? <Failure what="the leaderboard" error={error} retry={reload} /> : !data ? <Loading what="the leaderboard" /> : data.rows.length ? <table><thead><tr><th scope="col" className="rank"><span className="sr">Rank</span>#</th><th scope="col">Player</th><th scope="col" className="see"><span className="sr">Team</span></th><th scope="col" className="num">Points</th></tr></thead><tbody>{data.rows.map(row)}{data.me && !data.rows.some(r => r.me) && row(data.me)}</tbody></table>
+    <BoardPick period={period} onPeriod={setPeriod} mode={mode} onMode={setMode} modes={MODES.map(id => ({ id, name: MODE[id].name }))} />
+    {error ? <Failure what="the leaderboard" error={error} retry={reload} /> : !data ? <Loading what="the leaderboard" /> : data.rows.length ? <Standings<BestTeam> key={period + mode} rows={data.rows} me={data.me} mode={b => MODE[b.mode].name} view="See on pitch" onView={r => setSeen(r as BoardRow)}
+      how={({ team: t }) => [['Formation', t.formation], ['Tactic', TACTICS[t.tactic].name]]}
+      team={b => b.team.players.map(p => ({ id: p.id, name: p.name, pos: p.pos, team: groupName(p), face: <Face p={p} /> }))} />
       : <Empty action={<Link className="btn" to={mode === 'all' ? '/' : `/play/${mode}`}>Play</Link>}>No ranked run has finished {period === 'daily' ? 'today' : 'yet'}.</Empty>}
     {seen?.best && <TeamDialog name={seen.name} best={seen.best} onClose={() => setSeen(null)} />}</Page>;
 }
