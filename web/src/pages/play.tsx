@@ -34,7 +34,7 @@ function Mode({ mode }: { mode: ModeId }) {
     const v = await post<RunView>('/runs', { mode }); void refresh().catch(() => {}); navigate(`/run/${v.id}`);
   });
   const will = d?.activeRunId ? 'Your unfinished run is saved.' : !me || me.guest ? <>Guest runs are not ranked. <Link className="back" to="/signup">Sign up</Link></> : d?.rankedUsed ? 'Extra run, no points. Your ranked run today is used.' : 'This is your ranked run for today.';
-  return <div className="page"><title>{`${MODE[mode].name}, Sixth Rotation`}</title>
+  return <div className="page"><title>{`${MODE[mode].name}, RANDYBONYOAH`}</title>
     <header className="intro"><p className="label kicker">Team building</p><h1 tabIndex={-1}>{MODE[mode].name}</h1><p>{MODE[mode].line}<br />Then watch your team play every rally.</p>
       <button className="btn primary" disabled={busy} onClick={start}>{d?.activeRunId ? 'Continue run' : 'Start run'}</button><p className="fine">{will}</p><Note error={error} /></header>
     <Tabs<Tab> label={MODE[mode].name} className="even" value={tab} onChange={setTab} options={[{ id: 'overview', name: 'Overview' }, { id: 'today', name: 'Today' }, { id: 'boosts', name: 'Boosts' }, { id: 'coaches', name: 'Coaches' }]} />

@@ -89,6 +89,6 @@ export function Compare({ a, b, youA, youB }: { a: Rated; b: Rated; youA?: boole
 export function Five({ side, onOpen }: { side: Pick<Side, 'players' | 'formation'>; onOpen: (p: Player) => void }) {
   return <ul className="slots">{slotsOf(side.formation).map((pos, i) => { const p = side.players[i]!; return <li key={p.id}><span className={'pos pos-' + pos}>{pos}</span><span className="pick-face"><Face p={p} size={36} /></span><button type="button" onClick={() => onOpen(p)}><Name p={p} /></button><b>{overall(p)}</b></li>; })}</ul>;
 }
-export const useTitle = (t: string) => useEffect(() => { document.title = `${t}, Sixth Rotation`; }, [t]);
+export const useTitle = (t: string) => useEffect(() => { document.title = `${t}, RANDYBONYOAH`; }, [t]);
 export const byIds = (ids: string[]) => ids.map(id => BY_ID.get(id)).filter((p): p is Player => !!p);
 export { PLAYERS };

@@ -23,7 +23,7 @@ export function status(me: Me | null, m: ModeId): string {
 export default function Home() {
   const { me, refresh } = useSession(), [reset] = useState(() => () => { void refresh().catch(() => {}); });
   const today = me?.today.modes, saved = MODES.find(m => today?.[m].activeRunId), played = MODES.filter(m => today?.[m].runsToday).length, name = me && !me.guest ? me.name : 'Guest';
-  useEffect(() => { document.title = 'Sixth Rotation'; reset(); }, [reset]);
+  useEffect(() => { document.title = 'RANDYBONYOAH'; reset(); }, [reset]);
   return <div className="page">
     <header className="page-head"><div><h1 tabIndex={-1}>Play</h1><p className="lead">Your first run in each mode every day is ranked. Play as many as you like.</p></div>
       <div className="panel as"><Initials name={name} size={48} /><div className="grow"><span className="label">Playing as</span><strong>{name}</strong><small>{me && !me.guest ? `Streak ${me.streak}, ${nf(me.points)} points` : 'Guests are not ranked'}</small></div>

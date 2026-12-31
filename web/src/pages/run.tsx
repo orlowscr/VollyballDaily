@@ -36,7 +36,7 @@ export default function Run({ id }: { id: string }) {
     finally { lock.current = false; if (live.current) setBusy(false); }
   }, [id, reload]);
   const act = useCallback(async (a: Action) => { const r = await send(a); if (r) commit(r.run); return r; }, [send, commit]);
-  const mode = run?.mode; useEffect(() => { document.title = mode ? `${MODE[mode].name} run, Sixth Rotation` : 'Run, Sixth Rotation'; }, [mode]);
+  const mode = run?.mode; useEffect(() => { document.title = mode ? `${MODE[mode].name} run, RANDYBONYOAH` : 'Run, RANDYBONYOAH'; }, [mode]);
   if (!run) return <div className="page">{fail ? fail instanceof ApiError && [401, 403, 404].includes(fail.status) ? <Empty action={<Link className="btn primary" to="/">Choose a mode</Link>}>{fail.status === 404 ? 'This run does not exist, or it belongs to someone else.' : fail.message}</Empty> : <Failure what="this run" error={fail} retry={reload} /> : <Loading what="your run" />}</div>;
   const api: RunApi = { run, busy, error, send, commit, act, reload }, steps = STEPS[run.mode], at = steps.findIndex(s => s[1].includes(run.step));
   const Mode = { draft: Draft, auction: Auction, spin: Spin, create: Create, dream: Dream }[run.mode];

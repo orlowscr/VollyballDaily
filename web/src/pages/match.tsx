@@ -15,7 +15,7 @@ import { ActiveList, Choice, Empty, Failure, Loading, Page, PlayerRow, plural, r
 
 export default function Match({ id }: { id: string }) {
   const { data, error, reload } = useLoad<StoredMatch>(`/matches/${encodeURIComponent(id)}`);
-  useEffect(() => { document.title = data ? `${data.result.teams[0].name} against ${data.result.teams[1].name}, Sixth Rotation` : 'Match, Sixth Rotation'; }, [data]);
+  useEffect(() => { document.title = data ? `${data.result.teams[0].name} against ${data.result.teams[1].name}, RANDYBONYOAH` : 'Match, RANDYBONYOAH'; }, [data]);
   if (error) return <Page title="Match">{error.status === 404 ? <Empty action={<Link className="btn primary" to="/">Choose a mode</Link>}>This match does not exist or is no longer stored.</Empty> : <Failure what="this match" error={error} retry={reload} />}</Page>;
   if (!data) return <div className="page"><Loading what="the match" /></div>;
   return <Viewer m={data.result} runId={data.runId} stage={data.stage} />;

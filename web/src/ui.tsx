@@ -66,7 +66,7 @@ function condition(c: Condition): string {
 
 /* ---------- page furniture ---------- */
 export function Page({ title, heading, intro, actions, children, wide }: { title: string; /** the visible title when it is more than text */ heading?: ReactNode; intro?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
-  useEffect(() => { document.title = `${title}, Sixth Rotation`; }, [title]);
+  useEffect(() => { document.title = `${title}, RANDYBONYOAH`; }, [title]);
   return <div className={wide ? 'page wide' : 'page'}>
     <header className="page-head"><div><h1 tabIndex={-1}>{heading ?? title}</h1>{intro && <p className="lead">{intro}</p>}</div>{actions && <div className="row">{actions}</div>}</header>
     {children}

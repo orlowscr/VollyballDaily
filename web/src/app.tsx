@@ -66,7 +66,7 @@ function Shell({ children }: { children: ReactNode }) {
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
     <header className="top"><div className="top-in">
       <Universes />
-      <Link to="/" className="brand">Sixth Rotation</Link>
+      <Link to="/" className="brand">RANDYBONYOAH</Link>
       <div className="who">{!me ? <Link to="/login">Log in</Link> : me.guest ? <Link to="/signup">Sign up</Link> : <Link to="/profile"><span>{me.name}</span></Link>}</div>
       <nav className="nav" aria-label="Main">{NAV.map(n => <Link key={n.to} to={n.to} aria-current={on(n) ? 'page' : undefined}>{n.name}</Link>)}</nav>
     </div></header>

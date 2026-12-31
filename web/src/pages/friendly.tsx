@@ -37,7 +37,7 @@ function teamOf(d: Draft, t: T): TeamSetup | null {
 }
 export default function Friendly() {
   const [teams, setTeams] = useState(load), [pick, setPick] = useState<{ t: T; s: Slot } | null>(null), [seen, setSeen] = useState<{ t: T; s: Slot; p: Player; /** opened from the list, not yet on the team */ fresh?: boolean } | null>(null), [game, setGame] = useState<{ m: MatchResult; seed: string } | null>(null), [length, setLength] = useState<'3' | '5'>('3');
-  useEffect(() => { document.title = 'Friendly match, Sixth Rotation'; }, [game]);
+  useEffect(() => { document.title = 'Friendly match, RANDYBONYOAH'; }, [game]);
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(teams)); } catch { /* private window */ } }, [teams]);
   /** Always works on the latest teams, so quick clicks can never put one player on both. */
   const edit = (t: T, f: (d: Draft, other: Draft) => Partial<Draft>) => setTeams(x => x.map((y, i) => i === t ? { ...y, ...f(y, x[1 - t]!) } : y) as [Draft, Draft]), change = (t: T, d: Partial<Draft>) => edit(t, () => d);
