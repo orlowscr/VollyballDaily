@@ -2,14 +2,16 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { MODES, type Action, type ActionResponse, type Home, type ModeId, type RunView, type SpinView } from '../shared/api.ts';
+import { type BoardRow, MODES, type Action, type ActionResponse, type Home, type ModeId, type RunView, type SpinView } from '../shared/api.ts';
 import { db } from '../shared/db.ts';
 import { addDays, createClock, weekStart, type Clock } from './clock.ts';
 import { GameError, type Base, type Ctx } from './modes/common.ts';
 import { initRun, reduce, runView } from './modes/index.ts';
 import { buildField } from './modes/spin.ts';
 import { BLUE_LOCK, openUniverse } from './universe.ts';
-import { BOARD_SIZE, type SheetBoard } from './sheet.ts';
+import type { SheetBoard } from './sheet.ts';
+import type { BoardRow as BlueLockRow } from '../universes/blue-lock/api.ts';
+import { GROUP, slotsOf, TACTICS } from '../universes/blue-lock/rules.ts';
 import { newId, openStore, type Migrations, type Run, type Sql, type User } from './store.ts';
 
 export interface CoreOptions {
@@ -184,8 +186,10 @@ export function createCore(o: CoreOptions) {
   }
   /** The top of every leaderboard, for the sheet. */
   function boards(): SheetBoard[] {
-    const day = clock.day(), row = (r: { name: string; points: number; runs: number; titles: number }): SheetBoard['rows'][number] => [r.name, r.points, r.runs, r.titles], un = universes.get('blue-lock')!;
-    return ([['today', 'daily', day], ['this week', 'weekly', weekStart(day)], ['all time', 'all', '0000']] as const).flatMap(([name, period, from]) => [{ tab: `Volleyball ${name}`, rows: store.leaderboard(from, day, 'all', undefined, BOARD_SIZE).rows.map(row) }, { tab: `Blue Lock ${name}`, rows: un.board(period, 'all').rows.map(row) }]);
+    const day = clock.day(), un = universes.get('blue-lock')!, list = (ps: { pos: string; name: string; from: string }[]) => ps.map(p => `${p.pos} ${p.name}${p.from && ` (${p.from})`}`).join(', ');
+    const haikyuu = (r: BoardRow): SheetBoard['rows'][number] => { const t = r.best?.team; return [r.name, r.points, r.runs, r.titles, ...(t ? [db.plans.get(t.plan)?.name ?? '', db.coaches.get(t.coachId)?.name ?? '', list(t.lineup.map(l => ({ pos: l.slot === 'SUB' ? 'Sub' : l.slot.replace(/\d/, ''), name: l.player.name, from: db.schools.get(l.player.schoolId)?.name ?? '' })))] as const : ['', '', ''] as const)]; };
+    const blueLock = (r: BlueLockRow): SheetBoard['rows'][number] => { const t = r.best?.team; return [r.name, r.points, r.runs, r.titles, ...(t ? [t.formation, TACTICS[t.tactic].name, list(t.players.map((p, i) => ({ pos: slotsOf(t.formation)[i]!, name: p.name, from: GROUP.get(p.group)?.name ?? '' })))] as const : ['', '', ''] as const)]; };
+    return ([['today', 'daily', day], ['this week', 'weekly', weekStart(day)], ['all time', 'all', '0000']] as const).flatMap(([name, period, from]) => [{ tab: `Haikyuu ${name}`, rows: store.leaderboard(from, day, 'all').rows.map(haikyuu) }, { tab: `Blue Lock ${name}`, rows: un.board(period, 'all').rows.map(blueLock) }]);
   }
   return Object.assign(handler, { store, clock, boards, /** builds today's field; called at boot and at every reset */ rollover: () => { field(clock.day()); }, close: () => store.close() });
 }

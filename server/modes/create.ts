@@ -1,4 +1,5 @@
 /** Build one player from six characters' stats, then lead a school through the championship. */
+import { validBody, type Body } from '../../shared/body.ts';
 import type { CreateView, TakeKey } from '../../shared/api.ts';
 import type { Player, Pos, Stats } from '../../shared/types.ts';
 import { db, playSchools, STATS } from '../../shared/db.ts';
@@ -12,7 +13,7 @@ import { allPlayers, asTeam, base, buildRival, bySeed, getPlayer, need, rivalVie
 import { reel } from './spin.ts';
 
 type Offer = NonNullable<CreateView['offers']>[number];
-export interface CreateState extends Base { name?: string; pos?: Pos; spinsUsed: number; rerollsLeft: number; landed?: string; reel?: string[]; seen: string[]; taken: CreateView['taken']; built?: Player; offers?: Offer[] }
+export interface CreateState extends Base { name?: string; pos?: Pos; body?: Body; spinsUsed: number; rerollsLeft: number; landed?: string; reel?: string[]; seen: string[]; taken: CreateView['taken']; built?: Player; offers?: Offer[] }
 
 /** One spin per stat, each stat once. */
 const remaining = (s: CreateState): TakeKey[] => STATS.filter(k => !s.taken.some(t => t.key === k));
@@ -25,7 +26,7 @@ function land(s: CreateState, ctx: Ctx) {
 function build(s: CreateState, ctx: Ctx) {
   const stats = Object.fromEntries(s.taken.map(t => [t.key, t.value])) as Stats;
   // A rebuilt character stays himself; the user's recruit is somebody new.
-  s.built = { id: ctx.bot?.heroId ?? `custom-${ctx.runId}`, name: s.name!, schoolId: '', pos: s.pos!, stats, total: STATS.reduce((a, k) => a + stats[k], 0), custom: true };
+  s.built = { id: ctx.bot?.heroId ?? `custom-${ctx.runId}`, name: s.name!, schoolId: '', pos: s.pos!, stats, total: STATS.reduce((a, k) => a + stats[k], 0), custom: true, ...(s.body ? { body: s.body } : {}) };
   s.offers = makeOffers(s.built, ctx); s.built.schoolId = s.offers[0]!.schoolId; s.landed = s.reel = undefined; s.step = 'sign';
 }
 /** A school as it stands before anybody is added or rebuilt. */
@@ -56,7 +57,8 @@ export const create: Mode<CreateState> = {
   act(s, a, ctx) {
     if (a.type === 'setup' && (s.step === 'setup' || (s.step === 'spin' && !s.spinsUsed))) {
       const name = cleanName(a.name), len = [...name].length; need(len >= 2 && len <= 24, 'Names are 2 to 24 letters'); need(POSITIONS.includes(a.pos), 'Unknown position');
-      Object.assign(s, { name, pos: a.pos, step: 'spin' }); return;
+      const body = { cm: a.cm, kg: a.kg }, given = a.cm !== undefined || a.kg !== undefined; need(!given || validBody(body), 'Choose a height and a weight from the lists');
+      Object.assign(s, { name, pos: a.pos, body: given ? body : undefined, step: 'spin' }); return;
     }
     if (s.step === 'spin') { if (a.type !== 'spin') return wrongStep(s); s.spinsUsed++; return land(s, ctx); }
     if (s.step === 'take' && a.type === 'reroll') { need(s.rerollsLeft > 0, 'No rerolls left'); s.rerollsLeft--; return land(s, ctx); }
@@ -78,6 +80,6 @@ export const create: Mode<CreateState> = {
     }
     return sharedAct(s, a, ctx, { mustStart: s.built?.id, enter: (st, user, c) => createTournament('schools16', bySeed([user, ...st.rivals.map(asTeam)]), USER, c.seed + ':cup') });
   },
-  view: (s): CreateView => ({ kind: 'create', ...squadView(s), name: s.name, pos: s.pos, spinsTotal: db.config.create.spins, spinsUsed: s.spinsUsed, rerollsLeft: s.rerollsLeft,
+  view: (s): CreateView => ({ kind: 'create', ...squadView(s), name: s.name, pos: s.pos, body: s.body, spinsTotal: db.config.create.spins, spinsUsed: s.spinsUsed, rerollsLeft: s.rerollsLeft,
     landed: s.landed, reel: s.reel, taken: s.taken, remaining: s.built ? [] : remaining(s), built: s.built, offers: s.offers, rivals: s.rivals.map(rivalView) }),
 };

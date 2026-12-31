@@ -42,7 +42,7 @@ const SAME: Record<Universe, Record<string, string>> = { volleyball: { players: 
 const KEEP = ['play', 'friendly', 'profile', 'login', 'signup'];
 function Universes() {
   const u = useUniverse(), path = usePath(), first = path.split('/')[1] ?? '', to = KEEP.includes(first) ? path : '/' + (SAME[u][first] ?? '');
-  return <nav className="universes" aria-label="Universe">{([['volleyball', 'Volleyball'], ['blue-lock', 'Blue Lock']] as const).map(([id, name]) => <Link key={id} in={id} to={id === u ? '/' : to} aria-current={id === u ? 'true' : undefined}>{name}</Link>)}</nav>;
+  return <nav className="universes" aria-label="Universe">{([['volleyball', 'Haikyuu'], ['blue-lock', 'Blue Lock']] as const).map(([id, name]) => <Link key={id} in={id} to={id === u ? '/' : to} aria-current={id === u ? 'true' : undefined}>{name}</Link>)}</nav>;
 }
 class Boundary extends Component<{ children: ReactNode; path: string }, { error: Error | null; path: string }> {
   state = { error: null as Error | null, path: this.props.path };

@@ -1,4 +1,5 @@
 /** A Blue Lock run from the first choice to the final. The server decides everything; this shows it and sends the user's choices. */
+import { AVERAGE } from '../../../shared/body.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, ActionResponse, ModeId, RunView } from '../../../universes/blue-lock/api.ts';
 import { fixtureOf, inPlayoffs, PLACE, STAGE, table, through, type Cup, type Fix } from '../../../universes/blue-lock/cup.ts';
@@ -10,7 +11,7 @@ import { DraftRoom, RoomTeamList, type RoomPick } from '../draftroom.tsx';
 import { ActBar, callPace, Climb, Frame, LimitBid, Reel } from '../modes/shared.tsx';
 import { Wheel } from '../modes/spin.tsx';
 import { Link, navigate } from '../router.tsx';
-import { Choice, Dialog, Empty, Failure, Loading, Note, plural, reducedMotion, Reveal, Section, setTeamColors, TeamText, wait, You } from '../ui.tsx';
+import { bodyLine, BodyPick, Choice, Dialog, Empty, Failure, Loading, Note, plural, reducedMotion, Reveal, Section, setTeamColors, TeamText, wait, You } from '../ui.tsx';
 import { Attrs, Browser, byIds, Chemistry, Club, Compare, Face, Five, Formation5, Kit, MODE, Name, PlayerDialog, readable, Setup, SHORT, useTitle } from './parts.tsx';
 
 interface Api { run: RunView; v: View; busy: boolean; act: (a: Action) => Promise<ActionResponse | null>; send: (a: Action) => Promise<ActionResponse | null>; commit: (r: RunView) => void }
@@ -98,19 +99,19 @@ function Spin({ v, send, commit, busy }: Api) {
 }
 const HELP: Record<Pos, string> = { FWD: 'Shoot and Offense matter most, or Dribble, Speed and Offense. The better set counts.', MID: 'Pass, Offense and Dribble matter most.', DEF: 'Defense, Speed and Pass matter most.' };
 function Hero({ act, busy }: Api) {
-  const [name, setName] = useState(''), [nation, setNation] = useState('Japan'), [pos, setPos] = useState<Pos>('FWD');
-  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'hero', name: name.trim(), nationality: nation, pos }); }}><label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label><label>Nationality<select value={nation} onChange={e => setNation(e.target.value)}>{NATIONS.filter(n => n !== 'Unconfirmed').map(n => <option key={n}>{n}</option>)}</select></label>
-    <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS_NAME[p] }))} /><p className="fine">{HELP[pos]}</p></div><button className="btn primary" disabled={busy}>Start</button></form></Frame>;
+  const [name, setName] = useState(''), [nation, setNation] = useState('Japan'), [pos, setPos] = useState<Pos>('FWD'), [body, setBody] = useState(AVERAGE);
+  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'hero', name: name.trim(), nationality: nation, pos, ...body }); }}><label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label><label>Nationality<select value={nation} onChange={e => setNation(e.target.value)}>{NATIONS.filter(n => n !== 'Unconfirmed').map(n => <option key={n}>{n}</option>)}</select></label>
+    <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS_NAME[p] }))} /><p className="fine">{HELP[pos]}</p></div><BodyPick value={body} onChange={setBody} /><button className="btn primary" disabled={busy}>Start</button></form></Frame>;
 }
 function Lab({ v, act, busy }: Api) {
   const h = v.hero!, p = BY_ID.get(v.from!)!, n = h.taken.length + 1;
-  return <Frame title="Take one attribute" help={`Spin ${n} of 6. ${HELP[h.pos]}`} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p><ul className="rows took">{ATTRS.map(k => { const t = h.taken.find(x => x.attr === k); return <li key={k}><span className="label">{SHORT[k]}</span><b>{t?.value ?? '–'}</b><span className={t ? '' : 'muted'}>{t ? BY_ID.get(t.from)!.name : 'Open'}</span></li>; })}</ul></>}>
+  return <Frame title="Take one attribute" help={`Spin ${n} of 6. ${HELP[h.pos]}`} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p>{h.body && <p className="muted">{bodyLine(h.body)}</p>}<ul className="rows took">{ATTRS.map(k => { const t = h.taken.find(x => x.attr === k); return <li key={k}><span className="label">{SHORT[k]}</span><b>{t?.value ?? '–'}</b><span className={t ? '' : 'muted'}>{t ? BY_ID.get(t.from)!.name : 'Open'}</span></li>; })}</ul></>}>
     <Reveal key={p.id} at={1000} hints={hints(p)} star={overall(p) >= 90}><div className="panel landed"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><div className="takes">{ATTRS.map(k => { const have = h.taken.find(t => t.attr === k); return <button key={k} type="button" disabled={busy || !!have} onClick={() => act({ type: 'take', attr: k })} aria-label={`${ATTR_NAME[k]} ${p.attr[k]}${have ? `, you have ${have.value}` : ''}`}><i>{SHORT[k]}</i><b>{p.attr[k]}</b><small>{have ? `Have ${have.value}` : 'Take'}</small></button>; })}</div></div></Reveal>
     <div className="row more center"><button className="btn" disabled={busy || !v.rerolls} onClick={() => act({ type: 'reroll' })}>Reroll ({v.rerolls} left)</button></div></Frame>;
 }
 function Offers({ v, act, busy }: Api) {
   const [sel, setSel] = useState<string | null>(null), hero = v.me.hero ?? build(v.hero!, USER);
-  return <Frame title="Choose a club" help={`Three clubs want ${hero.name}. Your four best teammates come with the club.`} side={<><h2>Your player <You /></h2><Got p={hero} /></>}><div className="stack tight">{v.offers!.map(g => { const c = GROUP.get(g)!, five = bestFive(g, hero); return <button key={g} type="button" className={'choice-card' + (sel === g ? ' on' : '')} aria-pressed={sel === g} onClick={() => setSel(g)}><span className="offer-top"><strong><TeamText n={c.name} /></strong><span>{rate({ players: five, formation: '2-1-2' }).overall} <small>overall</small></span></span><span className="fine">With {five.filter(p => p !== hero).map(p => p.name).join(', ')}</span></button>; })}</div>
+  return <Frame title="Choose a club" help={`Three clubs want ${hero.name}. Your four best teammates come with the club.`} side={<><h2>Your player <You /></h2><Got p={hero} />{hero.body && <p className="muted">{bodyLine(hero.body)}</p>}</>}><div className="stack tight">{v.offers!.map(g => { const c = GROUP.get(g)!, five = bestFive(g, hero); return <button key={g} type="button" className={'choice-card' + (sel === g ? ' on' : '')} aria-pressed={sel === g} onClick={() => setSel(g)}><span className="offer-top"><strong><TeamText n={c.name} /></strong><span>{rate({ players: five, formation: '2-1-2' }).overall} <small>overall</small></span></span><span className="fine">With {five.filter(p => p !== hero).map(p => p.name).join(', ')}</span></button>; })}</div>
     <ActBar action={<button className="btn primary" disabled={busy || !sel} onClick={() => sel && act({ type: 'offer', group: sel })}>{sel ? `Join ${GROUP.get(sel)!.name}` : 'Join'}</button>}><span className="muted">{sel ? 'Signing is final' : 'Choose an offer'}</span></ActBar></Frame>;
 }
 function Dream({ v, act, busy }: Api) {

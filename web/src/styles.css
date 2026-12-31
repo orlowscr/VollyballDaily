@@ -92,6 +92,10 @@ input, select {
   width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--muted); border-radius: var(--r);
   background: var(--bg); color: var(--text); font-size: 16px;
 }
+.board-switch { margin-bottom: 16px; }
+.board-switch .choice { display: grid; grid-template-columns: 1fr 1fr; }
+.board-switch .choice button { min-height: 52px; font-size: 16px; }
+.board-switch .choice button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 16px; }
 .filters label { flex: 1 1 160px; }
 .form { display: grid; gap: 16px; max-width: 400px; }
@@ -164,6 +168,8 @@ input, select {
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 12px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 th.num, td.num { text-align: right; }
+.see, table:has(.see) :is(.rank, .num) { width: 1px; }
+table:has(.see) small { font-size: 13px; }
 th:first-child, td:first-child { padding-left: 0; }
 th:last-child, td:last-child { padding-right: 0; }
 tbody th { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--text); }
@@ -282,6 +288,8 @@ abbr { text-decoration: none; }
   .brand { grid-column: 1; }
   .brand { font-size: 20px; padding: 8px 0; }
   .who { padding-left: 12px; }
+  .see .btn { padding-inline: 12px; }
+  table:has(.see) .person { gap: 8px; }
   .nav { justify-self: stretch; grid-template-columns: 1fr 1fr 1.4fr 1fr; }
   .nav a { font-size: 14px; }
   .page { width: 100%; margin: 12px 0 0; padding: 24px 16px 40px; border-width: 1px 0 0; border-radius: 0; }

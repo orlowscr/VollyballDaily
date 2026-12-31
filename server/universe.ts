@@ -1,9 +1,9 @@
 /** The server side of an extra universe: its own runs, matches, points and board. Accounts and sessions are shared with volleyball. */
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { BoardRow, Card, Me, Profile, RunView, StoredMatch } from '../universes/blue-lock/api.ts';
+import type { BestTeam, BoardRow, Card, Me, Profile, RunView, StoredMatch } from '../universes/blue-lock/api.ts';
 import type { Match } from '../universes/blue-lock/engine.ts';
-import { init, MODES, reduce, RuleError, USER, view, type Action, type Ctx, type ModeId, type State } from '../universes/blue-lock/modes.ts';
+import { init, MODES, reduce, RuleError, sideOf, USER, view, type Action, type Ctx, type Entry, type ModeId, type State } from '../universes/blue-lock/modes.ts';
 import { PLAYERS, upgrade } from '../universes/blue-lock/rules.ts';
 import { weekStart, type Clock } from './clock.ts';
 import { GameError } from './modes/common.ts';
@@ -51,10 +51,16 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
     return { points: points(who.id), resetsAt: clock.nextReset(), modes: Object.fromEntries(MODES.map(m => { const r = rows.find(x => x.mode === m); return [m, { activeRunId: open.find(x => x.mode === m)?.id, rankedUsed: !!r?.ranked, runsToday: r?.n ?? 0, best: PLACES[r?.best ?? 9] }]; })) as Me['modes'] };
   }
   const points = (id: string) => one<{ n: number }>('SELECT COALESCE(SUM(points), 0) n FROM u_runs WHERE universe = ? AND user_id = ? AND ranked = 1', u.id, id)!.n;
+  /** The team of an account's best ranked run that got as far as naming one. */
+  function bestTeam(userId: string, from: string, to: string, mode: string): BestTeam | undefined {
+    const r = one<{ mode: ModeId; day: string; points: number; me: string }>(`SELECT mode, day, points, json_extract(state, '$.me') me FROM u_runs WHERE universe = ? AND user_id = ? AND day BETWEEN ? AND ? AND ranked = 1 AND done = 1 AND place <> 'abandoned' AND (? = 'all' OR mode = ?) AND json_extract(state, '$.me.formation') IS NOT NULL ORDER BY points DESC, finished_at DESC, id LIMIT 1`, u.id, userId, from, to, mode, mode); if (!r) return;
+    const e = JSON.parse(r.me, upgrade) as Entry, team = sideOf({ me: e, rivals: [] }, e); return team.players.length === 5 && team.players.every(Boolean) ? { mode: r.mode, day: r.day, points: r.points, team } : undefined; // somebody may have left the cast
+  }
   function board(period: string, mode: string, viewer?: string) {
     const day = clock.day(), from = period === 'daily' ? day : period === 'weekly' ? weekStart(day) : '0000';
     const rows = all<{ userId: string; name: string; points: number; runs: number; titles: number }>(`SELECT r.user_id userId, a.name, SUM(r.points) points, COUNT(*) runs, SUM(r.place = 'champion') titles FROM u_runs r JOIN users a ON a.id = r.user_id WHERE r.universe = ? AND r.day BETWEEN ? AND ? AND r.ranked = 1 AND r.done = 1 AND r.place <> 'abandoned' AND a.guest = 0 AND (? = 'all' OR r.mode = ?) GROUP BY r.user_id ORDER BY points DESC, titles DESC, runs, MAX(r.finished_at), r.user_id`, u.id, from, day, mode, mode).map((r, i): BoardRow => ({ rank: i + 1, ...r, ...(r.userId === viewer ? { me: true } : {}) }));
-    return { rows: rows.slice(0, BOARD_SIZE), me: rows.find(r => r.me), day };
+    const full = (r: BoardRow): BoardRow => ({ ...r, best: bestTeam(r.userId, from, day, mode) }), mine = rows.find(r => r.me);
+    return { rows: rows.slice(0, BOARD_SIZE).map(full), me: mine && full(mine), day };
   }
   function profile(id: string): Profile {
     const a = store.user(id); if (!a) return fail(404, 'No such player');

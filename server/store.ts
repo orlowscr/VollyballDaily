@@ -1,7 +1,7 @@
 /** All SQL lives here. Calls are synchronous, so a transaction can never interleave with another request. */
 import { createHash, randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { BoardRow, BuildStep, FieldSquad, GlobalStats, Me, ModeId, Profile, RunCard, StoredMatch } from '../shared/api.ts';
+import type { BestTeam, BoardRow, BuildStep, FieldSquad, GlobalStats, Me, ModeId, Profile, RunCard, StoredMatch } from '../shared/api.ts';
 import { MODES } from '../shared/api.ts';
 import type { MatchResult, Player, TeamSetup } from '../shared/types.ts';
 import { db as catalog, STATS } from '../shared/db.ts';
@@ -121,12 +121,18 @@ export function openStore(sql: Sql, migrations: Migrations) {
   }
 
   /* ---------- boards, profiles, stats ---------- */
+  /** The team of an account's best ranked run. Runs from before the current cast have none to show. */
+  function bestTeam(userId: string, from: string, to: string, mode: ModeId | 'all'): BestTeam | undefined {
+    const r = one<{ mode: ModeId; day: string; points: number; team: string }>(`SELECT mode, day, points, team FROM runs WHERE user_id = ? AND day BETWEEN ? AND ? AND (? = 'all' OR mode = ?) AND ranked = 1 AND old = 0 AND team IS NOT NULL AND ${DONE} ORDER BY points DESC, finished_at DESC, id LIMIT 1`, userId, from, to, mode, mode);
+    return r && { ...r, team: JSON.parse(r.team) as TeamSetup };
+  }
   function leaderboard(from: string, to: string, mode: ModeId | 'all', meId?: string, limit = BOARD_SIZE) {
     const rows = all<{ userId: string; name: string; points: number; runs: number; titles: number }>(`WITH p AS (SELECT run_id, SUM(points) pts FROM rewards WHERE day BETWEEN ?1 AND ?2 GROUP BY run_id)
       SELECT r.user_id userId, u.name, SUM(COALESCE(p.pts, 0)) points, COUNT(*) runs, SUM(r.placement = 'champion') titles FROM runs r JOIN users u ON u.id = r.user_id LEFT JOIN p ON p.run_id = r.id
       WHERE r.day BETWEEN ?1 AND ?2 AND (?3 = 'all' OR r.mode = ?3) AND r.ranked = 1 AND r.${DONE.replace('placement', 'r.placement')} AND u.guest = 0
       GROUP BY r.user_id ORDER BY points DESC, titles DESC, runs, MAX(r.finished_at), r.user_id`, from, to, mode).map((r, i): BoardRow => ({ rank: i + 1, ...r, ...(r.userId === meId ? { me: true } : {}) }));
-    return { rows: rows.slice(0, limit), me: rows.find(r => r.me) };
+    const full = (r: BoardRow): BoardRow => ({ ...r, best: bestTeam(r.userId, from, to, mode) }), mine = rows.find(r => r.me);
+    return { rows: rows.slice(0, limit).map(full), me: mine && full(mine) };
   }
   type CardRow = { id: string; mode: ModeId; day: string; ranked: number; placement: string; label: string; points: number; team: string | null; finished_at: number };
   const cards = (where: string, order: string, limit: number, ...a: SqlValue[]) => all<CardRow>(`SELECT r.id, r.mode, r.day, r.ranked, r.placement, json_extract(r.state, '$.result.label') label, r.points, r.team, r.finished_at FROM runs r JOIN users u ON u.id = r.user_id WHERE r.old = 0 AND r.status = 'done' AND r.placement <> 'abandoned' AND ${where} ORDER BY ${order} LIMIT ${limit}`, ...a)

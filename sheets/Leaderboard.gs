@@ -15,8 +15,10 @@
  * Changing this file later: Deploy > Manage deployments > edit > Version: New version.
  */
 const TOP = 50;
-const TABS = ['Volleyball today', 'Volleyball this week', 'Volleyball all time', 'Blue Lock today', 'Blue Lock this week', 'Blue Lock all time'];
+const TABS = ['Haikyuu today', 'Haikyuu this week', 'Haikyuu all time', 'Blue Lock today', 'Blue Lock this week', 'Blue Lock all time'];
+// The last three describe the team of the player's best run.
 const HEAD = ['Rank', 'Player', 'Points', 'Ranked runs', 'Titles', 'Updated'];
+const TEAM = { Haikyuu: ['Gameplan', 'Coach', 'Team'], Blue: ['Formation', 'Tactic', 'Team'] };
 
 function key() {
   const store = PropertiesService.getScriptProperties();
@@ -46,16 +48,20 @@ function doGet() { return reply({ ok: true, message: 'Sixth Rotation leaderboard
 function write(tab, list) {
   const ss = SpreadsheetApp.getActiveSpreadsheet(), now = new Date();
   const sh = ss.getSheetByName(tab) || ss.insertSheet(tab);
-  const rows = list.slice(0, TOP).map(function (r, i) { return [i + 1, clean(r[0]), Number(r[1]) || 0, Number(r[2]) || 0, Number(r[3]) || 0, now]; });
-  sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold');
+  const head = HEAD.concat(TEAM[tab.split(' ')[0]]);
+  const rows = list.slice(0, TOP).map(function (r, i) { return [i + 1, clean(r[0]), Number(r[1]) || 0, Number(r[2]) || 0, Number(r[3]) || 0, now, clean(r[4]), clean(r[5]), clean(r[6], 600)]; });
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold');
   sh.setFrozenRows(1);
-  if (rows.length) sh.getRange(2, 1, rows.length, HEAD.length).setValues(rows);
+  if (rows.length) {
+    sh.getRange(2, 7, rows.length, 1).setNumberFormat('@'); // plain text, or 1-1-3 becomes a date
+    sh.getRange(2, 1, rows.length, head.length).setValues(rows);
+  }
   const last = sh.getLastRow(), keep = rows.length + 1;
   if (last > keep) sh.getRange(keep + 1, 1, last - keep, sh.getLastColumn()).clearContent();
 }
 // Stop text that starts with = + - @ from being read as a formula.
-function clean(v) {
-  const s = String(v == null ? '' : v).slice(0, 40);
+function clean(v, max) {
+  const s = String(v == null ? '' : v).slice(0, max || 40);
   return /^[=+\-@]/.test(s) ? "'" + s : s;
 }
 function reply(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }

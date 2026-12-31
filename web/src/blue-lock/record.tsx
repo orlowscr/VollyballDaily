@@ -1,22 +1,33 @@
 /** Leaderboard and profile. Points are kept apart from volleyball. */
 import { useState } from 'react';
-import type { BoardRow, Profile as P } from '../../../universes/blue-lock/api.ts';
+import type { BestTeam, BoardRow, Profile as P } from '../../../universes/blue-lock/api.ts';
 import type { ModeId } from '../../../universes/blue-lock/modes.ts';
 import { PLACE } from '../../../universes/blue-lock/cup.ts';
+import { TACTICS, type Player } from '../../../universes/blue-lock/rules.ts';
 import { post, useLoad } from '../api.ts';
 import { GuestButton } from '../pages/auth.tsx';
 import { Link, navigate } from '../router.tsx';
 import { useSession } from '../session.tsx';
-import { Choice, day, Empty, Failure, Initials, Loading, nf, Note, Page, plural, Section, useAction, You } from '../ui.tsx';
-import { MODE, MODES } from './parts.tsx';
-type Period = 'daily' | 'weekly' | 'all';
+import { Choice, day, Dialog, Empty, Failure, Initials, Loading, nf, Note, Page, plural, Section, useAction, You } from '../ui.tsx';
+import { Five, Formation5, MODE, MODES, PlayerDialog } from './parts.tsx';
+type Period = 'daily' | 'all';
 export function Boards() {
-  const { me } = useSession(), [period, setPeriod] = useState<Period>('daily'), [mode, setMode] = useState<ModeId | 'all'>('all'), { data, error, reload } = useLoad<{ rows: BoardRow[]; me?: BoardRow }>(`/u/blue-lock/leaderboard?period=${period}&mode=${mode}`);
-  const row = (r: BoardRow) => <tr key={r.userId} className={r.me ? 'me' : ''}><td className="rank">{r.rank}</td><th scope="row"><Link className="person" to={`/profile/${r.userId}`}><Initials name={r.name} /><span className="pname"><strong>{r.name}{r.me && <> <You /></>}</strong><small>{plural(r.runs, 'run')}{r.titles > 0 && `, ${plural(r.titles, 'title')}`}</small></span></Link></th><td className="num"><b>{nf(r.points)}</b></td></tr>;
+  const { me } = useSession(), [period, setPeriod] = useState<Period>('daily'), [mode, setMode] = useState<ModeId | 'all'>('all'), [seen, setSeen] = useState<BoardRow | null>(null), { data, error, reload } = useLoad<{ rows: BoardRow[]; me?: BoardRow }>(`/u/blue-lock/leaderboard?period=${period}&mode=${mode}`);
+  const row = (r: BoardRow) => <tr key={r.userId} className={r.me ? 'me' : ''}><td className="rank">{r.rank}</td><th scope="row"><Link className="person" to={`/profile/${r.userId}`}><Initials name={r.name} /><span className="pname"><strong>{r.name}{r.me && <> <You /></>}</strong><small>{plural(r.runs, 'run')}{r.titles > 0 && `, ${plural(r.titles, 'title')}`}</small>{r.best && <small>{r.best.team.formation}, {TACTICS[r.best.team.tactic].name}</small>}</span></Link></th><td className="see">{r.best && <button type="button" className="btn" aria-label={`${r.name}'s team`} onClick={() => setSeen(r)}>Team</button>}</td><td className="num"><b>{nf(r.points)}</b></td></tr>;
   return <Page title="Leaderboard" intro="Your first run in each Blue Lock mode every day counts here." actions={!me || me.guest ? <Link className="btn primary" to="/signup">Sign up to rank</Link> : undefined}>
-    <div className="filters"><Choice<Period> label="Period" value={period} onChange={setPeriod} options={[{ id: 'daily', name: 'Today' }, { id: 'weekly', name: 'This week' }, { id: 'all', name: 'All time' }]} /><label className="short">Mode<select value={mode} onChange={e => setMode(e.target.value as ModeId | 'all')}><option value="all">All modes</option>{MODES.map(m => <option key={m} value={m}>{MODE[m].name}</option>)}</select></label></div>
-    {error ? <Failure what="the leaderboard" error={error} retry={reload} /> : !data ? <Loading what="the leaderboard" /> : data.rows.length ? <table><thead><tr><th scope="col" className="rank"><span className="sr">Rank</span>#</th><th scope="col">Player</th><th scope="col" className="num">Points</th></tr></thead><tbody>{data.rows.map(row)}{data.me && !data.rows.some(r => r.me) && row(data.me)}</tbody></table>
-      : <Empty action={<Link className="btn" to={mode === 'all' ? '/' : `/play/${mode}`}>Play</Link>}>No ranked run has finished {period === 'daily' ? 'today' : period === 'weekly' ? 'this week' : 'yet'}.</Empty>}</Page>;
+    <div className="board-switch"><Choice<Period> label="Daily or all time" value={period} onChange={setPeriod} options={[{ id: 'daily', name: 'Daily' }, { id: 'all', name: 'All time' }]} /></div>
+    <div className="filters"><label className="short">Mode<select value={mode} onChange={e => setMode(e.target.value as ModeId | 'all')}><option value="all">All modes</option>{MODES.map(m => <option key={m} value={m}>{MODE[m].name}</option>)}</select></label></div>
+    {error ? <Failure what="the leaderboard" error={error} retry={reload} /> : !data ? <Loading what="the leaderboard" /> : data.rows.length ? <table><thead><tr><th scope="col" className="rank"><span className="sr">Rank</span>#</th><th scope="col">Player</th><th scope="col" className="see"><span className="sr">Team</span></th><th scope="col" className="num">Points</th></tr></thead><tbody>{data.rows.map(row)}{data.me && !data.rows.some(r => r.me) && row(data.me)}</tbody></table>
+      : <Empty action={<Link className="btn" to={mode === 'all' ? '/' : `/play/${mode}`}>Play</Link>}>No ranked run has finished {period === 'daily' ? 'today' : 'yet'}.</Empty>}
+    {seen?.best && <TeamDialog name={seen.name} best={seen.best} onClose={() => setSeen(null)} />}</Page>;
+}
+/** Who played for that place on the board, and how. */
+function TeamDialog({ name, best: { team: t, ...run }, onClose }: { name: string; best: BestTeam; onClose: () => void }) {
+  const [open, setOpen] = useState<Player | null>(null);
+  return <Dialog wide title={`${name}'s team`} onClose={onClose}><p className="muted">Best run: {MODE[run.mode].name}, {day(run.day)}, {plural(run.points, 'point')}</p>
+    <dl className="facts"><div><dt>Formation</dt><dd>{t.formation}</dd></div><div><dt>Tactic</dt><dd>{TACTICS[t.tactic].name}</dd></div></dl>
+    <div className="split"><Formation5 slots={t.players} formation={t.formation} color={t.color} /><Five side={t} onOpen={setOpen} /></div>
+    {open && <PlayerDialog p={open} team={t.players} onClose={() => setOpen(null)} />}</Dialog>;
 }
 export function Profile({ id }: { id: string }) {
   const { me, setMe } = useSession(), own = id === 'me' || id === me?.id, { data: p, error, reload } = useLoad<P>(own && !me ? null : `/u/blue-lock/profile/${own ? 'me' : encodeURIComponent(id)}`), { busy, error: failed, run } = useAction();

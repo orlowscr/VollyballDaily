@@ -1,4 +1,5 @@
 /** Shared data contracts. Everything here is plain JSON-serialisable data. */
+import type { Body } from './body.ts';
 export type Pos = 'S' | 'OH' | 'OPP' | 'MB' | 'LI';
 /** Six starters plus one substitute. A libero may only occupy SUB. */
 export type Slot = 'S' | 'OH1' | 'OH2' | 'OPP' | 'MB1' | 'MB2' | 'SUB';
@@ -19,7 +20,7 @@ export interface Player {
   id: string; name: string; schoolId: string; pos: Pos; stats: Stats;
   /** Sum of the six stats, 6-30, as on the sheet. */
   total: number;
-  custom?: boolean;
+  custom?: boolean; /** created players only */ body?: Body;
 }
 
 /** all | members (characters who triggered a synergy) | a position | captain | ace */

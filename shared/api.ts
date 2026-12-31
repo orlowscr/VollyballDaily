@@ -1,4 +1,5 @@
 /** HTTP contract between server/ and web/. Both sides import these types; neither redefines them. */
+import type { Body } from './body.ts';
 import type { Fixture, LineupPlayer, MatchResult, PlanId, Player, Pos, Slot, StatKey, TeamSetup, Tournament } from './types.ts';
 export type ModeId = 'auction' | 'draft' | 'spin' | 'create' | 'dream';
 export const MODES: ModeId[] = ['draft', 'auction', 'spin', 'create', 'dream'];
@@ -59,7 +60,7 @@ export interface FieldSquad { teamId: string; seed: number | null; team: TeamSet
 export type TakeKey = StatKey;
 /** steps: setup -> spin -> take -> ... -> sign -> lineup -> tournament -> done */
 export interface CreateView extends SquadView {
-  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
+  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
   landed?: string; /** the reel shown while spinning, landed player last */ reel?: string[];
   taken: { key: TakeKey; value: number; fromId: string }[]; remaining: TakeKey[];
   built?: Player; potential?: number; offers?: { schoolId: string; tier: 'Powerhouse' | 'Contender' | 'Challenger' | 'Project'; pitch: string; strength: number; recruitBoost: number }[];
@@ -84,7 +85,7 @@ export type Action =
   | { type: 'pull' }                                // spin: school reel
   | { type: 'spin' }                                // spin: player wheel (and the bonus coach pull); create: character reel
   | { type: 'reroll' }                              // create, dream
-  | { type: 'setup'; name: string; pos: Pos } // create
+  | { type: 'setup'; name: string; pos: Pos; cm?: number; kg?: number } // create
   | { type: 'take'; key: TakeKey }                  // create
   | { type: 'offer'; schoolId: string }             // create
   | { type: 'swap'; slot: Slot }                    // lineup step: swap the substitute in
@@ -96,7 +97,8 @@ export type Action =
 export interface ActionResponse { run: RunView; /** set by 'play' */ matchId?: string; /** auction: what just happened, in order, for animation */ log?: { teamId: string; kind: 'bid' | 'pass' | 'sold' | 'unsold'; amount?: number; playerId?: string }[] }
 
 /* ---------- everything else ---------- */
-export interface BoardRow { rank: number; userId: string; name: string; points: number; runs: number; titles: number; me?: boolean }
+export interface BoardRow { rank: number; userId: string; name: string; points: number; runs: number; titles: number; me?: boolean; /** the team of the best run counted here */ best?: BestTeam }
+export interface BestTeam { mode: ModeId; day: string; points: number; team: TeamSetup }
 export interface RunCard { id: string; mode: ModeId; day: string; ranked: boolean; placement: string; label: string; points: number; team?: TeamSetup; at: string; matchIds: string[] }
 export interface Profile {
   id: string; name: string; points: number; streak: number; bestStreak: number;

@@ -1,11 +1,12 @@
 /** Create: six spins, one stat from each character, then the offers. */
+import { AVERAGE } from '../../../shared/body.ts';
 import { useState } from 'react';
 import type { CreateView, TakeKey } from '../../../shared/api.ts';
 import type { Pos } from '../../../shared/types.ts';
 import { db } from '../../../shared/db.ts';
 import { POSITIONS } from '../../../shared/roster.ts';
 import type { RunApi } from '../pages/run.tsx';
-import { Choice, coachOf, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
+import { bodyLine, BodyPick, Choice, coachOf, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
 import { ActBar, Frame, Reel } from './shared.tsx';
 
 const HELP: Record<Pos, string> = { S: 'Technique and game sense matter most.', OH: 'Needs a bit of everything: power, technique, speed.', OPP: 'Power and jump matter most.', MB: 'Jump and speed matter most.', LI: 'Technique, game sense and speed. Never attacks.' };
@@ -16,16 +17,17 @@ export default function Create(api: RunApi) {
   return <Lab {...api} v={v} />;
 }
 function Setup({ act, busy }: RunApi) {
-  const [name, setName] = useState(''), [pos, setPos] = useState<Pos>('OH');
-  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'setup', name: name.trim(), pos }); }}>
+  const [name, setName] = useState(''), [pos, setPos] = useState<Pos>('OH'), [body, setBody] = useState(AVERAGE);
+  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'setup', name: name.trim(), pos, ...body }); }}>
     <label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
     <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS[p] }))} /><p className="fine">{HELP[pos]}</p></div>
+    <BodyPick value={body} onChange={setBody} />
     <button className="btn primary" disabled={busy}>Start</button></form></Frame>;
 }
 /** Your player filling up, one stat at a time. */
 function Sheet({ v }: { v: CreateView }) {
   const sum = v.taken.reduce((a, t) => a + t.value, 0);
-  return <><h2>{v.name}</h2><p className="muted">{POS[v.pos ?? 'OH']}</p><ul className="rows took">{STATS.map(k => { const t = v.taken.find(x => x.key === k), from = t && db.players.get(t.fromId); return <li key={k}><span className="label">{k.toUpperCase()}</span><b>{t?.value ?? '–'}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : <span className="muted">Open</span>}</span></li>; })}
+  return <><h2>{v.name}</h2><p className="muted">{POS[v.pos ?? 'OH']}</p>{v.body && <p className="muted">{bodyLine(v.body)}</p>}<ul className="rows took">{STATS.map(k => { const t = v.taken.find(x => x.key === k), from = t && db.players.get(t.fromId); return <li key={k}><span className="label">{k.toUpperCase()}</span><b>{t?.value ?? '–'}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : <span className="muted">Open</span>}</span></li>; })}
     <li><span className="label">Total</span><b>{sum}</b><span className="muted">of 30</span></li></ul></>;
 }
 function Lab({ v, act, busy, run }: RunApi & { v: CreateView }) {
@@ -40,7 +42,7 @@ function Lab({ v, act, busy, run }: RunApi & { v: CreateView }) {
 }
 function Offers({ v, act, busy }: RunApi & { v: CreateView }) {
   const p = v.built!, [sel, setSel] = useState<string | null>(null), s = school(sel ?? undefined);
-  return <Frame title="Choose a team" help={`${plural(v.offers?.length ?? 0, 'team')} want ${p.name}. Signing is final.`} side={<><h2>Your player</h2><PlayerCard player={{ ...p, schoolId: '' }} /></>}>
+  return <Frame title="Choose a team" help={`${plural(v.offers?.length ?? 0, 'team')} want ${p.name}. Signing is final.`} side={<><h2>Your player</h2><PlayerCard player={{ ...p, schoolId: '' }} />{p.body && <p className="muted">{bodyLine(p.body)}</p>}</>}>
     <div className="stack tight">{v.offers?.map(o => { const c = coachOf(o.schoolId); return <button key={o.schoolId} type="button" className={'choice-card' + (sel === o.schoolId ? ' on' : '')} aria-pressed={sel === o.schoolId} onClick={() => setSel(o.schoolId)}>
       <span className="offer-top"><strong><TeamText n={school(o.schoolId)?.name} /></strong><span>{outOf5(o.strength)} <small>out of 5</small></span></span><small>{o.tier}{c && `. Coach ${c.name}${c.specialty ? `, ${c.specialty.toLowerCase()}` : ''}`}</small><span>{o.pitch}</span></button>; })}</div>
     <ActBar action={<button className="btn primary" disabled={busy || !s} onClick={() => s && act({ type: 'offer', schoolId: s.id })}>{s ? `Sign with ${s.short}` : 'Sign'}</button>}><span className="muted">{s ? s.name : 'Choose an offer'}</span></ActBar></Frame>;

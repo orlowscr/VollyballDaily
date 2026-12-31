@@ -85,7 +85,7 @@ It has not been deployed to a public host yet. Your own pictures in `headshots/`
 
 ## Leaderboard sheet
 
-With `SHEET_URL` set, the top 50 of today, this week and all time go to a Google Sheet, one tab per game and period. Whoever drops out of a top 50 is deleted from it. The server works out every row, so editing the sheet does not change the game.
+With `SHEET_URL` set, the top 50 of today, this week and all time go to a Google Sheet, one tab per game and period. Each row also holds the team of that player's best run, with its formation and tactic (Blue Lock) or gameplan and coach (Haikyuu). Whoever drops out of a top 50 is deleted from it. The server works out every row, so editing the sheet does not change the game.
 
 ## Known limits
 

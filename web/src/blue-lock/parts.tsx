@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ATTR_NAME, ATTRS, BY_ID, chemistry, COLORS, fit, FORMATION_IDS, FORMATIONS, GROUPS, groupName, linksOf, nationality, NATIONS, overall, PLAYERS, POS_NAME, POSITIONS, rate, slotsOf, TACTIC_IDS, TACTICS, tier, TRAIT, type Attr, type Formation, type Player, type Pos, type Side, type TacticId } from '../../../universes/blue-lock/rules.ts';
 import { MODES, type ModeId } from '../../../universes/blue-lock/modes.ts';
 import { plain } from '../plain.ts';
-import { PosTeam, Dialog, Face as Square, plural, setTeamColors, Tabs, TeamText, useMore, You } from '../ui.tsx';
+import { BodyFacts, PosTeam, Dialog, Face as Square, plural, setTeamColors, Tabs, TeamText, useMore, You } from '../ui.tsx';
 
 setTeamColors(GROUPS.map(g => [g.name, g.color]));
 export { MODES };
@@ -34,7 +34,7 @@ export const Slotted = ({ list }: { list: ReactNode }) => <ul className="rows">{
 export function PlayerDialog({ p, onClose, team = [], children }: { p: Player; onClose: () => void; team?: Player[]; children?: ReactNode }) {
   const best = [...ATTRS].sort((a, b) => p.attr[b] - p.attr[a]).slice(0, 2), links = linksOf(p.id), other = (l: typeof links[number]) => BY_ID.get(l.a === p.id ? l.b : l.a)!;
   return <Dialog title={p.name} onClose={onClose}>
-    <div className="bio"><Face p={p} size={112} /><dl className="facts"><div><dt>Overall</dt><dd><b className="total">{overall(p)}</b> <small>{tier(overall(p))}</small></dd></div><div><dt>Position</dt><dd>{POS_NAME[p.pos]}{p.also.length > 0 && <small> also {p.also.map(x => POS_NAME[x].toLowerCase()).join(', ')}</small>}</dd></div><div><dt>Nationality</dt><dd>{nationality(p)}</dd></div><div><dt>Club</dt><dd><TeamText n={groupName(p)} /></dd></div></dl></div>
+    <div className="bio"><Face p={p} size={112} /><dl className="facts"><div><dt>Overall</dt><dd><b className="total">{overall(p)}</b> <small>{tier(overall(p))}</small></dd></div><div><dt>Position</dt><dd>{POS_NAME[p.pos]}{p.also.length > 0 && <small> also {p.also.map(x => POS_NAME[x].toLowerCase()).join(', ')}</small>}</dd></div><div><dt>Nationality</dt><dd>{nationality(p)}</dd></div><div><dt>Club</dt><dd><TeamText n={groupName(p)} /></dd></div>{p.body && <BodyFacts body={p.body} />}</dl></div>
     <dl className="bars attrs">{ATTRS.map(k => <div key={k}><dt>{ATTR_NAME[k]}</dt><dd><span className="bar"><i className={p.attr[k] >= 90 ? 'hi' : ''} style={{ width: p.attr[k] + '%' }} /></span><b className={cls(p.attr[k])}>{p.attr[k]}</b><small>{tier(p.attr[k])}{p.estimated.includes(k) && ', est.'}</small></dd></div>)}</dl>
     <dl className="facts"><div><dt>Strengths</dt><dd>{best.map(k => ATTR_NAME[k]).join(' and ')}</dd></div><div><dt>Weapon</dt><dd>{p.weapon[0]!.toUpperCase() + p.weapon.slice(1)}</dd></div><div><dt>Playstyle</dt><dd>{p.style}</dd></div>
       {p.traits.length > 0 && <div><dt>Traits</dt><dd>{p.traits.map(t => <p key={t}>{TRAIT[t].name} <small>{TRAIT[t].text}</small></p>)}</dd></div>}

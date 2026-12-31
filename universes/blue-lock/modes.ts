@@ -1,4 +1,5 @@
 /** The five Blue Lock modes as pure rules: state plus action gives a new state. Rivals build under exactly the user's rules. */
+import { validBody, type Body } from '../../shared/body.ts';
 import { makeRng, type Rng } from '../../shared/rng.ts';
 import type { Match } from './engine.ts';
 import { fixtureOf, inPlayoffs, makeCup, PLACE, playRound, type Cup, type Stage } from './cup.ts';
@@ -20,13 +21,13 @@ export interface State {
   lots?: string[]; lot?: { id: string; price: number; leader?: string }; sold?: { id: string; team: string | null; price: number }[]; log?: { team: string; amount: number }[];
   /** auction: what the latest action did, for the page to play back. No team: the lot is still open. */ last?: { id: string; calls: { team: string; amount: number }[]; team?: string | null; price?: number };
   pulled?: { group: string; reel: string[] }; wheel?: string[]; landed?: string;
-  hero?: { name: string; nationality: string; pos: Pos; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[];
+  hero?: { name: string; nationality: string; pos: Pos; body?: Body; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[];
   deal?: string[]; seen?: string[];
   cup?: Cup; matchIds: string[]; wins: number; result?: Result;
 }
 export type Action =
   | { type: 'setup'; name: string; color: string } | { type: 'pick'; id: string } | { type: 'bid' } | { type: 'limit'; amount: number } | { type: 'pass' } | { type: 'sign'; id: string } | { type: 'pull' } | { type: 'spin' } | { type: 'reroll' }
-  | { type: 'hero'; name: string; nationality: string; pos: Pos } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
+  | { type: 'hero'; name: string; nationality: string; pos: Pos; cm?: number; kg?: number } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
   | { type: 'team'; ids: string[]; formation: Formation; tactic: TacticId } | { type: 'play' } | { type: 'skip'; to: 'playoffs' | 'end' } | { type: 'abandon' };
 export interface Played { id: string; stage: string; side: 0 | 1; match: Match }
 export interface Out { state: State; played: Played[] }
@@ -34,11 +35,11 @@ export class RuleError extends Error {}
 function need(ok: unknown, m: string): asserts ok { if (!ok) throw new RuleError(m); }
 export interface Ctx { seed: string; runId: string; ranked: boolean }
 
-export const playerIn = (s: State, id: string): Player | undefined => BY_ID.get(id) ?? [s.me, ...s.rivals].find(e => e.hero?.id === id)?.hero;
-const team = (s: State, e: Entry) => e.ids.map(id => playerIn(s, id)!);
+export const playerIn = (s: Pick<State, 'me' | 'rivals'>, id: string): Player | undefined => BY_ID.get(id) ?? [s.me, ...s.rivals].find(e => e.hero?.id === id)?.hero;
+const team = (s: Pick<State, 'me' | 'rivals'>, e: Entry) => e.ids.map(id => playerIn(s, id)!);
 const everyone = (s: State) => [s.me, ...s.rivals];
 const free = (s: State) => { const gone = new Set(everyone(s).flatMap(e => e.ids)); return PLAYERS.filter(p => !gone.has(p.id)); };
-export function sideOf(s: State, e: Entry): Side { return { id: e.id, name: e.name, color: e.color, players: team(s, e), formation: e.formation!, tactic: e.tactic! }; }
+export function sideOf(s: Pick<State, 'me' | 'rivals'>, e: Entry): Side { return { id: e.id, name: e.name, color: e.color, players: team(s, e), formation: e.formation!, tactic: e.tactic! }; }
 const cleanName = (v: unknown, max: number) => { const n = typeof v === 'string' ? v.normalize('NFC').replace(/\s+/g, ' ').trim() : ''; need(n.length >= 2 && n.length <= max && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'&-]*$/u.test(n), `Use 2 to ${max} letters or digits for the name`); return n; };
 const color = (v: unknown) => { need(COLORS.some(c => c[0] === v), 'Choose one of the jersey colors'); return v as string; };
 /** A computer picks what helps its team most, with a mind of its own. */
@@ -86,7 +87,8 @@ function act(s: State, a: Action, c: Ctx, rng: Rng, played: Played[]) {
     }
     case 'hero': {
       if (a.type !== 'hero') return never(s); need(POSITIONS.includes(a.pos), 'Choose a position'); need([...NATIONS, 'Unconfirmed'].includes(a.nationality), 'Choose a nationality'); const name = cleanName(a.name, 24);
-      s.hero = { name, nationality: a.nationality, pos: a.pos, taken: [] }; s.rerolls = CFG.create.rerolls; s.seen = []; s.from = heroSpin(s.seen, rng); s.step = 'take'; return;
+      const body = { cm: a.cm, kg: a.kg }, given = a.cm !== undefined || a.kg !== undefined; need(!given || validBody(body), 'Choose a height and a weight from the lists');
+      s.hero = { name, nationality: a.nationality, pos: a.pos, ...(given ? { body: body as Body } : {}), taken: [] }; s.rerolls = CFG.create.rerolls; s.seen = []; s.from = heroSpin(s.seen, rng); s.step = 'take'; return;
     }
     case 'take': {
       if (a.type === 'reroll') { need(s.rerolls! > 0, 'No rerolls left'); s.rerolls!--; s.from = heroSpin(s.seen!, rng); return; }
@@ -175,7 +177,7 @@ function dreamPick(s: State, r: Entry, slot: Pos, rng: Rng) { const have = team(
 function heroSpin(seen: string[], rng: Rng) { const id = rng.pick(PLAYERS.filter(p => !seen.includes(p.id))).id; seen.push(id); return id; }
 export function build(h: NonNullable<State['hero']>, id: string): Player {
   const attr = Object.fromEntries(ATTRS.map(k => [k, h.taken.find(t => t.attr === k)?.value ?? 60])) as Record<Attr, number>, src = h.taken.map(t => BY_ID.get(t.from)!), best = [...h.taken].sort((a, b) => b.value - a.value)[0], traits = best ? BY_ID.get(best.from)!.traits.slice(0, 1) : [];
-  return { id: `hero-${id}`, name: h.name, short: h.name.split(' ')[0]!.slice(0, 12), nationality: h.nationality === 'Unconfirmed' ? null : h.nationality, group: '', number: 0, pos: h.pos, also: [], attr, estimated: [], traits, weapon: src[0]?.weapon ?? 'shot', style: `Built from ${src.map(p => p.short).join(', ')}.`, custom: true };
+  return { id: `hero-${id}`, name: h.name, short: h.name.split(' ')[0]!.slice(0, 12), nationality: h.nationality === 'Unconfirmed' ? null : h.nationality, group: '', number: 0, pos: h.pos, also: [], attr, estimated: [], traits, weapon: src[0]?.weapon ?? 'shot', style: `Built from ${src.map(p => p.short).join(', ')}.`, custom: true, ...(h.body ? { body: h.body } : {}) };
 }
 /** The computer's own player: the same six spins and two rerolls, taking the most useful attribute each time. */
 function botHero(id: string, rng: Rng): Player {

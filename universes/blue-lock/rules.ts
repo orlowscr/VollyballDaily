@@ -1,4 +1,5 @@
 /** Blue Lock: characters, positions, formations, tactics, chemistry and team ratings. No drawing, no server. */
+import type { Body } from '../../shared/body.ts';
 import players from './players.json' with { type: 'json' };
 import groups from './groups.json' with { type: 'json' };
 import pairs from './chemistry.json' with { type: 'json' };
@@ -13,7 +14,7 @@ const RENAMED: Record<string, Pos> = { ST: 'FWD', WG: 'FWD', AM: 'MID', DF: 'DEF
 export const upgrade = (k: string, v: unknown): unknown => k === 'pos' && typeof v === 'string' ? RENAMED[v] ?? v : k === 'also' && Array.isArray(v) ? [...new Set(v.map(x => RENAMED[x as string] ?? x))] : v;
 export interface Player {
   id: string; name: string; short: string; /** null: no source states it */ nationality: string | null; group: string; number: number; pos: Pos; also: Pos[];
-  attr: Record<Attr, number>; /** attributes estimated from the series instead of supplied */ estimated: Attr[]; traits: Trait[]; weapon: string; style: string; custom?: boolean;
+  attr: Record<Attr, number>; /** attributes estimated from the series instead of supplied */ estimated: Attr[]; traits: Trait[]; weapon: string; style: string; custom?: boolean; /** created players only */ body?: Body;
 }
 export interface Group { id: string; name: string; country: string | null; color: string }
 export const ATTR_NAME: Record<Attr, string> = { shoot: 'Shoot', offense: 'Offense', speed: 'Speed', defense: 'Defense', pass: 'Pass', dribble: 'Dribble' };
