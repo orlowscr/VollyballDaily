@@ -19,35 +19,33 @@ Open http://localhost:8787. Settings are optional: copy `.env.example` to `.env`
 | `npm run dev` | Development mode with live reload |
 | `npm test` | Type check and every test |
 | `npm run balance` | Balance simulations (win rates of schools, coaches, plans) |
-| `node scripts/pack-balance.ts` | Coach and teammate effects on the active roster |
-| `npm run roster:check -- file.csv` | Check a roster file without using it |
 
 ## Modes
 
-| Mode | How it works |
+| Mode | How you build your team |
 |---|---|
-| Draft | A 16-school snake draft from one shared pool |
-| Auction | Six bidders with one budget each, sold live |
-| Spin | Pull a school, then spin a wheel for each player and the coach |
-| Create | Build a recruit from other characters' attributes, then choose an offer |
-| Dream Team | Pick one of four for each position, then a qualifier and nationals |
+| Draft | A 16-team snake draft from one shared board |
+| Auction | Six bidders with the same budget |
+| Spin | Pull a team, then spin a wheel of its players |
+| Create | Build a player from six spins, one stat at a time, then choose a team |
+| Dream Team | Choose one of four for each position, with three rerolls |
 
-Play as many runs as you like. With an account, the first run you **start** each day in each mode is the one that counts for the leaderboard. Guest runs are never ranked.
+In every mode your opponents build their teams by the same rules and limits, and each match page shows how.
 
-## Teammate boosts and coaches
+Play as many runs as you like. With an account, the first run you **start** each day in each mode counts for the leaderboard. Guest runs are never ranked.
 
-- **School boosts** have four levels, at 2, 3, 4 and 5 players from one school. Only the highest level reached counts.
-- **Pairs** give a bonus for the right two positions from one school, such as a setter with an outside hitter, or two middle blockers.
+## Players, stats, boosts and coaches
+
+- Six stats, 1 to 5: PWR, JMP, STA, GS, TEC, SPD. The total is out of 30. Nothing else about a player affects a match.
+- **Team boosts** at 2, 3, 4 and 5 players from one school, and for six pairs of positions from one school.
 - Several bonuses on one skill shrink: the largest counts in full, the next at 60%, and so on, up to 12% in total.
-- **Coaches** change skills for the whole squad, one position, or the ace, and each has a passive ability and preferred gameplans. The engine uses these in every rally.
+- **Coaches** each have a specialty that changes how the whole squad plays.
 
-All of it is data, in `data/synergies.json`, `data/coaches.json` and `data/coach-styles.json`.
+To change the cast, edit `rosters/my-roster.csv` and `rosters/my-coaches.csv`, then run `node scripts/import-roster.ts` and restart. Boosts, coach styles and gameplans are in `data/`.
 
-## Use your own roster
+## Headshots
 
-1. Put a CSV in `rosters/` (ignored by git). Columns: `Character, School, Pos, Weight, PWR, JMP, STA, GS, TEC, SPD, Total`. It needs at least 16 schools.
-2. Optional coaches file: `name,school,specialty`. The specialties are the keys in `data/coach-styles.json`: `tempo, ace, streak, offence, floor, shotmaking, pressure, patience, wall, height, readblock, serving, safeserve, targetserve, complete, freeform`. Schools without a coach in the file get a built-in one.
-3. In `.env` set `ROSTER_FILE`, `COACH_FILE` and a separate `DB_PATH`, so that saved runs of the two casts do not mix. Restart.
+Put a picture named after the character in `headshots/`, for example `Tobio Kageyama.jpg`. Without one, the game shows initials. That folder is not committed. Only use pictures you have the right to use.
 
 ## Deploy
 
@@ -65,6 +63,7 @@ It has not been deployed to a public host yet. Hosts without a persistent disk w
 - One process only: rate limits are held in memory.
 - Finished match logs are never deleted, so the database grows.
 - There is no password reset or email.
-- A team built only for technique was about 95% against an even team in an early test. Technique was weakened afterwards but that case has not been measured again (it is the one `todo` test).
+- Spin is pure luck, so a title there is about a 1 in 20 chance.
+- Schools with few players on the sheet are weak in Create, above all Kakugawa (four players).
 
-More detail: `docs/ARCHITECTURE.md`, `docs/QA.md`, `docs/UI-AUDIT.md`.
+More detail: `docs/ARCHITECTURE.md`.

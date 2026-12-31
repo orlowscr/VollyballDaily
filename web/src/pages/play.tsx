@@ -1,53 +1,53 @@
-import { MODES, type ModeId, type RunView } from '../../../shared/api.ts';
+import { useState } from 'react';
+import { MODES, type BoardRow, type Me, type ModeId, type RunView } from '../../../shared/api.ts';
 import { db } from '../../../shared/db.ts';
 import { PLACEMENT_LABEL } from '../../../shared/tournament.ts';
-import { post } from '../api.ts';
-import { ModeMark } from '../art.tsx';
+import { post, useLoad } from '../api.ts';
 import { Link, navigate } from '../router.tsx';
 import { MODE, useSession } from '../session.tsx';
-import { BackLink, Empty, nf, Note, Page, plural, Section, useAction } from '../ui.tsx';
-import { GuestButton } from './auth.tsx';
-import { rankedLine } from './home.tsx';
+import { Bar, Empty, Failure, Loading, nf, Note, Page, plural, Section, Tabs, useAction } from '../ui.tsx';
+import { BoostList } from './boosts.tsx';
+import { CoachList } from './coaches.tsx';
+import { status } from './home.tsx';
 
-const FORMATS: Record<ModeId, string[]> = { draft: ['draft16'], auction: ['auction6'], spin: ['spin20'], create: ['schools16'], dream: ['qualifier4', 'nationals16'] };
-const FORMAT_NAME: Record<string, string> = { draft16: 'Tournament', auction6: 'League', spin20: 'Championship', schools16: 'Tournament', qualifier4: 'Qualifier', nationals16: 'Nationals' };
-function rules(m: ModeId): { steps: string[]; tournament: string } {
-  const c = db.config;
+const FORMATS: Record<ModeId, string[]> = { draft: ['draft16'], auction: ['auction6'], spin: ['spin20'], create: ['schools16'], dream: ['nationals16', 'qualifier4'] };
+/** The run in order: a title and one short line each. */
+function steps(m: ModeId): [string, string][] {
+  const c = db.config, lead: [string, string] = ['Set your team', 'Name a captain, an ace and a gameplan.'];
   return ({
-    draft: { steps: ['Choose the school you represent, then a coach.', `Draft against ${c.draft.teams - 1} schools from one shared pool. The order snakes, so the last pick of a round also opens the next.`, 'Fill six starting positions and one substitute. A libero can only be the substitute, and covers the back row for your middles.', 'You cannot take a player another school needs to field a legal six. The board says so when that happens.'],
-      tournament: `Four groups of four. The top two enter the Rumble Stage: ${c.draft.rumbleRounds} rounds, and its best four play semi-finals and a best-of-five final.` },
-    auction: { steps: ['Choose a coach.', `Everyone starts with ${nf(c.auction.budget)} credits. Bids start at ${c.auction.minBid}.`, `Each lot has a ${c.auction.timerSeconds}-second clock. Pass to let the ${c.auction.rivals} rivals settle it among themselves.`, 'Your highest allowed bid always leaves enough credits to finish the roster. Any gaps are filled from the free agents at the minimum bid.'],
-      tournament: 'Every team plays every other once. The top four go to semi-finals and a best-of-five final.' },
-    spin: { steps: ['Pull a school, then spin a wheel holding its players who still fit your team.', 'Whoever the wheel stops on joins you. Repeat until six starters and a substitute are signed.', 'A coach on the wheel can be won too. If none comes up, one last pull decides your coach.', 'Choose your captain, ace and gameplan.'],
-      tournament: 'You meet 19 squads that other players submitted, with house squads filling any gaps. The best eight of them are seeded into the round of 16. You start in qualifying: two groups of six, top four through. After a leaderboard run you can submit your squad for tomorrow, where a strong finish can earn it a seed.' },
-    create: { steps: ['Name your player and choose a position and year.', `Spin ${c.create.spins} characters (${c.create.liberoSpins} for a libero). From each one, take a single stat, height or weight.`, `You have ${plural(c.create.rerolls, 'reroll')} for the whole run. Taken attributes stay taken, but the last spin is a bonus that can improve one.`, 'Schools read your sheet and send offers. Sign one and play the season with that team.'],
-      tournament: 'Four groups of four schools. The top two in each reach the quarter-finals. The final is best of five.' },
-    dream: { steps: [`Choose one of ${c.dream.coachDeal} coaches.`, `For each slot, choose one of ${c.dream.poolSize} players dealt only to you.`, `You have ${plural(c.dream.rerolls, 'reroll')}, usable on any player slot.`, 'Choose your captain, ace and gameplan.'],
-      tournament: 'Four teams enter the qualifier and two get through. Lose your first match and you still have a second chance: win the next two. Nationals is a 16-team knockout with a best-of-five final.' },
-  } as Record<ModeId, { steps: string[]; tournament: string }>)[m];
+    draft: [['Choose a team', 'Then hire a coach.'], ['Draft seven', `${c.draft.teams} teams pick in turn from one board.`], lead, ['Groups', 'Four groups of four. Two go through from each.'], ['Rumble', 'Eight teams in one table. Four go through.'], ['Knockout', 'Semi-finals, then a best-of-five final.']],
+    auction: [['Choose a coach', 'Every rival has one too.'], ['Bid', `${nf(c.auction.budget)} credits each, against ${c.auction.rivals} rivals.`], ['Fill the gaps', 'Sign free agents for what you still need.'], lead, ['League', 'Everyone plays everyone.'], ['Knockout', 'The top four play for the title.']],
+    spin: [['Spin a team', 'The reel picks one for you.'], ['Spin a player', 'He joins your squad. Repeat for all seven.'], ['Land a coach', 'On the wheel, or in a last spin.'], lead, ['Qualifying', 'Two groups of six. Four go through from each.'], ['Knockout', 'Sixteen teams, best of five in the final.']],
+    create: [['Name your player', 'Choose his position.'], ['Spin characters', `${c.create.spins} spins and ${plural(c.create.rerolls, 'reroll')}.`], ['Take a stat', 'One from each character you land on.'], ['Sign with a team', 'Choose from the offers you earn.'], lead, ['Tournament', 'Groups, then a knockout. Rivals build the same way.']],
+    dream: [['Choose a coach', `${c.dream.coachDeal} dealt to you.`], ['Draft seven', `${c.dream.poolSize} players for each position. ${plural(c.dream.rerolls, 'reroll')} in all.`], lead, ['Qualifier', 'Four teams, two go through. One loss is allowed.'], ['Nationals', 'Sixteen teams, straight knockout.'], ['Final', 'Best of five.']],
+  } satisfies Record<ModeId, [string, string][]>)[m];
 }
+type Tab = 'overview' | 'today' | 'boosts' | 'coaches';
 export default function Play({ mode }: { mode: string }) {
-  if (!mode) return <Hub />;
-  if (!MODES.includes(mode as ModeId)) return <Page title="Mode not found"><Empty action={<Link className="btn primary" to="/play">See all modes</Link>}>There is no mode with that name.</Empty></Page>;
-  return <Rules mode={mode as ModeId} />;
+  if (!MODES.includes(mode as ModeId)) return <Page title="Mode not found"><Empty action={<Link className="btn primary" to="/">See all modes</Link>}>There is no mode with that name.</Empty></Page>;
+  return <Mode mode={mode as ModeId} />;
 }
-function Hub() {
-  const { me } = useSession();
-  return <Page title="Choose a mode" intro="Play any mode as often as you like. With an account, the first run you start each day in a mode is the one that counts for the leaderboard.">
-    <ul className="hub">{MODES.map(m => { const d = me?.today.modes[m]; return <li key={m}><Link to={d?.activeRunId ? `/run/${d.activeRunId}` : `/play/${m}`}><ModeMark mode={m} size={72} /><span className="grow"><strong>{MODE[m].name}</strong><span>{MODE[m].line}</span></span><em>{d?.activeRunId ? 'Continue your run' : me ? rankedLine(d, me.guest) : 'See the rules'}</em></Link></li>; })}</ul></Page>;
+function Mode({ mode }: { mode: ModeId }) {
+  const { me, setMe, refresh } = useSession(), { busy, error, run } = useAction(), [tab, setTab] = useState<Tab>('overview'), d = me?.today.modes[mode];
+  const start = () => run(async () => {
+    if (!me) setMe(await post<Me>('/auth/guest'));
+    const v = await post<RunView>('/runs', { mode }); void refresh().catch(() => {}); navigate(`/run/${v.id}`);
+  });
+  const will = d?.activeRunId ? 'Your unfinished run is saved.' : !me || me.guest ? <>Guest runs are not ranked. <Link className="back" to="/signup">Sign up</Link></> : d?.rankedUsed ? 'Extra run, no points. Your ranked run today is used.' : 'This is your ranked run for today.';
+  return <div className="page"><title>{`${MODE[mode].name}, Sixth Rotation`}</title>
+    <header className="intro"><p className="label kicker">Team building</p><h1 tabIndex={-1}>{MODE[mode].name}</h1><p>{MODE[mode].line}<br />Then watch your team play every rally.</p>
+      <button className="btn primary" disabled={busy} onClick={start}>{d?.activeRunId ? 'Continue run' : 'Start run'}</button><p className="fine">{will}</p><Note error={error} /></header>
+    <Tabs<Tab> label={MODE[mode].name} className="even" value={tab} onChange={setTab} options={[{ id: 'overview', name: 'Overview' }, { id: 'today', name: 'Today' }, { id: 'boosts', name: 'Boosts' }, { id: 'coaches', name: 'Coaches' }]} />
+    {tab === 'overview' ? <Overview mode={mode} /> : tab === 'today' ? <Today mode={mode} /> : tab === 'boosts' ? <BoostList /> : <CoachList />}
+  </div>;
 }
-function Rules({ mode }: { mode: ModeId }) {
-  const { me, refresh } = useSession(), { busy, error, run } = useAction(), d = me?.today.modes[mode], r = rules(mode);
-  const start = () => run(async () => { const v = await post<RunView>('/runs', { mode }); void refresh().catch(() => {}); navigate(`/run/${v.id}`); });
-  const will = d?.activeRunId ? 'You have an unfinished run. It continues where you left it.' : !me ? 'Create an account to have your first run each day count, or play as a guest without ranking.' : me.guest ? 'Guest runs are never ranked. Create an account and your next first run of the day will count.'
-    : d?.rankedUsed ? `Today's leaderboard run is already used. This will be an extra run: same game, no Rally Points.` : 'This will be your leaderboard run for today. Starting it is what uses it, even if you leave the run early.';
-  return <Page title={MODE[mode].name} intro={MODE[mode].line} actions={<BackLink to="/play">All modes</BackLink>}>
-    <div className="rules"><div className="rules-mark"><ModeMark mode={mode} size={150} /></div>
-      <div className="start-box"><h2>{d?.activeRunId ? 'Run in progress' : !me ? 'Ready to play?' : me.guest || d?.rankedUsed ? 'Extra run' : 'Leaderboard run'}</h2><p>{will}{!d?.activeRunId && ' Attempts are unlimited, and only the first run you start each day in this mode is ranked.'}</p>
-        {me ? <button className="btn primary big" disabled={busy} onClick={start}>{busy ? 'Opening' : d?.activeRunId ? 'Continue run' : 'Start run'}</button> : <div className="row"><Link className="btn primary" to="/signup">Create an account</Link><GuestButton /></div>}<Note error={error} />
-        {!!d?.runsToday && <p className="fine">{plural(d.runsToday, 'run')} started today{d.bestPlacement ? `. Best finish: ${PLACEMENT_LABEL[d.bestPlacement] ?? d.bestPlacement}` : ''}.</p>}</div></div>
-    <div className="two"><div><Section title="How you build the team"><ol className="steps">{r.steps.map(s => <li key={s}>{s}</li>)}</ol></Section><Section title="Then the tournament"><p>{r.tournament}</p></Section></div>
-      <div><Section title="Attempts and ranking"><p>Attempts are unlimited. The first run you <em>start</em> each day in this mode is the one that counts for the leaderboard. Later runs that day play exactly the same but earn no Rally Points. You need an account to be ranked.</p></Section>
-        {FORMATS[mode].map(f => { const p = db.config.points[f]; return typeof p === 'object' && <Section key={f} title={`${FORMAT_NAME[f]} points`}><table className="data"><tbody>{Object.entries(p).sort((a, b) => b[1] - a[1]).map(([k, v]) => <tr key={k}><th scope="row">{PLACEMENT_LABEL[k] ?? k}</th><td className="num">{v}</td></tr>)}<tr><th scope="row">Each match won</th><td className="num">{db.config.points.matchWin}</td></tr></tbody></table></Section>; })}</div></div>
-  </Page>;
+function Overview({ mode }: { mode: ModeId }) {
+  const points = FORMATS[mode].flatMap(f => { const p = db.config.points[f]; return typeof p === 'object' ? Object.entries(p) : []; }).sort((a, b) => b[1] - a[1]), top = points[0]?.[1] ?? 1;
+  return <><ol className="steps">{steps(mode).map(([t, line], i) => <li key={t}><span className="label kicker">{i + 1}</span><h3>{t}</h3><p className="fine">{line}</p></li>)}</ol>
+    <Section title="Points" aside={<small>Plus {db.config.points.matchWin} for each match won</small>}><dl className="finishes">{points.map(([k, v]) => <div key={k}><dt>{PLACEMENT_LABEL[k] ?? k}</dt><dd className="opt-bar"><Bar value={v} max={top} /></dd><dd>{v}</dd></div>)}</dl></Section></>;
+}
+function Today({ mode }: { mode: ModeId }) {
+  const { me } = useSession(), d = me?.today.modes[mode], { data, error, reload } = useLoad<{ rows: BoardRow[] }>(`/leaderboard?period=daily&mode=${mode}`);
+  return <><dl className="figures"><div><dt>Your runs</dt><dd>{d?.runsToday ?? 0}</dd></div>{me && <div><dt>Status</dt><dd>{status(me, mode)}</dd></div>}</dl>
+    <Section title="Best today" aside={<Link className="back" to="/leaderboard">Leaderboard</Link>}>{error ? <Failure what="today's results" error={error} retry={reload} /> : !data ? <Loading what="today's results" /> : data.rows.length ? <ol className="rows">{data.rows.slice(0, 10).map(r => <li key={r.userId} className={r.me ? 'item you' : 'item'}><span className="rank">{r.rank}</span><strong className="grow">{r.name}</strong><b>{plural(r.points, 'point')}</b></li>)}</ol> : <Empty>No ranked run has finished today.</Empty>}</Section></>;
 }

@@ -5,9 +5,9 @@ import path from 'node:path';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import type { Action, ActionResponse, AuctionView, CreateView, DraftView, DreamView, Me, ModeId, RunView } from '../../shared/api.ts';
-import type { Player } from '../../shared/types.ts';
-import { db } from '../../shared/db.ts';
-import { fitValue, roleValue } from '../../shared/ai.ts';
+import type { Player, StatKey } from '../../shared/types.ts';
+import { db, STATS } from '../../shared/db.ts';
+import { bestPlan, fitValue, roleValue } from '../../shared/ai.ts';
 import { openPositions } from '../../shared/roster.ts';
 import { createApp } from '../../server/app.ts';
 import { createClock } from '../../server/clock.ts';
@@ -40,21 +40,27 @@ export async function boot(at = NOON) {
 
 const P = (id: string): Player => db.players.get(id)!;
 const best = (ids: string[], f: (p: Player) => number) => [...ids].sort((a, b) => f(P(b)) - f(P(a)))[0]!;
+const coach = (ids: string[]) => { const v = (id: string) => db.coaches.get(id)!.effects.reduce((a, e) => a + e.pct * (e.scope === 'all' ? 2 : 1), 0); return [...ids].sort((a, b) => v(b) - v(a))[0]!; };
+/** What an average player of this position is worth. */
+const average = (pos: string) => { const v = [...db.players.values()].filter(p => p.pos === pos).map(roleValue); return v.reduce((a, b) => a + b, 0) / v.length; };
 /** A sensible bot: only looks at what the API shows. Returns null when the run is done. */
 export function nextAction(r: RunView): Action | null {
   const v = r.view, fit = (p: Player) => fitValue(p, v.lineup, v.coachId) - (p.pos === 'LI' && v.lineup.length < 4 ? 12 : 0);
   if (r.step === 'done') return null;
   if (r.step === 'lineup') return { type: 'lock', captainId: v.captainId!, aceId: v.aceId!, plan: v.plan! };
-  if (r.status === 'tournament') return { type: 'play' };
+  if (r.status === 'tournament') { // look at the next opponent, then choose a gameplan
+    const t = r.tournament!, f = r.userFixture!, team = (id: string) => t.teams.find(x => x.id === id)!; return { type: 'play', plan: bestPlan(team(t.userTeamId), team(f.a === t.userTeamId ? f.b : f.a).plan) }; }
   switch (r.mode) {
-    case 'draft': { const d = v as DraftView; if (r.step === 'school') return { type: 'school', schoolId: [...db.schools.values()].find(x => !x.partial)!.id }; if (r.step === 'coach') return { type: 'coach', coachId: d.coachPool[0]! };
+    case 'draft': { const d = v as DraftView; if (r.step === 'school') return { type: 'school', schoolId: [...db.schools.values()].find(x => !x.partial)!.id }; if (r.step === 'coach') return { type: 'coach', coachId: coach(d.coachPool) };
       return { type: 'pick', playerId: best(d.pool.filter(x => !d.blocked.includes(x)), fit) }; }
-    case 'auction': { const a = v as AuctionView; if (r.step === 'coach') return { type: 'coach', coachId: a.coachPool[0]! }; if (r.step === 'freeAgents') return { type: 'sign', playerId: best(a.freeAgents, fit) };
-      const l = a.lot!, p = P(l.playerId), worth = a.budget / (7 - a.lineup.length) * Math.exp((roleValue(p) - 70) / 10); return l.canBid && l.minNext <= Math.min(worth, a.maxBid) ? { type: 'bid', amount: l.minNext } : { type: 'pass' }; }
+    case 'auction': { const a = v as AuctionView; if (r.step === 'coach') return { type: 'coach', coachId: coach(a.coachPool) }; if (r.step === 'freeAgents') return { type: 'sign', playerId: best(a.freeAgents, fit) };
+      const l = a.lot!, p = P(l.playerId), worth = a.budget / (7 - a.lineup.length) * Math.exp((roleValue(p) - average(p.pos)) / 8); return l.canBid && l.minNext <= Math.min(worth, a.maxBid) ? { type: 'bid', amount: l.minNext } : { type: 'pass' }; }
     case 'spin': return { type: r.step === 'school' ? 'pull' : 'spin' };
-    case 'create': { const c = v as CreateView; if (r.step === 'setup') return { type: 'setup', name: 'Ada Quill', pos: 'OH', year: 2 }; if (r.step === 'spin') return { type: 'spin' }; if (r.step === 'sign') return { type: 'offer', schoolId: c.offers![0]!.schoolId };
-      const p = P(c.landed!), val = (k: string) => k === 'height' ? (p.height - 155) * 2 : k === 'weight' ? 40 : p.stats[k as 'pwr']; return { type: 'take', key: [...c.remaining].sort((a, b) => val(b) - val(a))[0]! }; }
-    case 'dream': { const d = v as DreamView; return r.step === 'coach' ? { type: 'coach', coachId: d.coachDeal[0]! } : { type: 'pick', playerId: best(d.pool, fit) }; }
+    case 'create': { const c = v as CreateView; if (r.step === 'setup') return { type: 'setup', name: 'Ada Quill', pos: 'OH' }; if (r.step === 'spin') return { type: 'spin' }; if (r.step === 'sign') return { type: 'offer', schoolId: c.offers![0]!.schoolId };
+      const p = P(c.landed!), gain = (k: StatKey) => { const flat = Object.fromEntries(STATS.map(s => [s, 3])) as Player['stats'], at = (v: number) => roleValue({ ...p, pos: c.pos!, stats: { ...flat, [k]: v } }); return at(p.stats[k]) - at(3); };
+      const key = [...c.remaining].sort((a, b) => gain(b) - gain(a))[0]!; return c.rerollsLeft && gain(key) <= 0 ? { type: 'reroll' } : { type: 'take', key }; }
+    case 'dream': { const d = v as DreamView; if (r.step === 'coach') return { type: 'coach', coachId: coach(d.coachDeal) };
+      const id = best(d.pool, fit), better = [...db.players.values()].filter(p => p.pos === P(id).pos && roleValue(p) > roleValue(P(id))).length; return d.rerollsLeft && better > 4 ? { type: 'reroll' } : { type: 'pick', playerId: id }; }
   }
 }
 /** Plays until done or until `stop` says so. `each` sees every state. */

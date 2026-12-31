@@ -17,10 +17,10 @@ export interface RunApi {
 const Draft = lazy(() => import('../modes/draft.tsx')), Auction = lazy(() => import('../modes/auction.tsx')), Spin = lazy(() => import('../modes/spin.tsx')), Create = lazy(() => import('../modes/create.tsx')), Dream = lazy(() => import('../modes/dream.tsx'));
 const Lineup = lazy(() => import('../run/lineup.tsx')), Tour = lazy(() => import('../run/tournament.tsx'));
 const STEPS: Record<ModeId, [string, string[]][]> = {
-  draft: [['School', ['school']], ['Coach', ['coach']], ['Draft', ['draft']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
+  draft: [['Team', ['school']], ['Coach', ['coach']], ['Draft', ['draft']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
   auction: [['Coach', ['coach']], ['Auction', ['auction']], ['Free agents', ['freeAgents']], ['Line-up', ['lineup']], ['League', ['tournament']], ['Result', ['done']]],
   spin: [['Spins', ['school', 'wheel', 'coachPull']], ['Line-up', ['lineup']], ['Championship', ['tournament']], ['Result', ['done']]],
-  create: [['Player', ['setup']], ['Attributes', ['spin', 'take']], ['Offers', ['sign']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
+  create: [['Player', ['setup']], ['Stats', ['spin', 'take']], ['Offers', ['sign']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
   dream: [['Coach', ['coach']], ['Players', ['draft']], ['Line-up', ['lineup']], ['Qualifier', ['qualifier']], ['Nationals', ['nationals', 'tournament']], ['Result', ['done']]],
 };
 export default function Run({ id }: { id: string }) {
@@ -37,17 +37,16 @@ export default function Run({ id }: { id: string }) {
   }, [id, reload]);
   const act = useCallback(async (a: Action) => { const r = await send(a); if (r) commit(r.run); return r; }, [send, commit]);
   const mode = run?.mode; useEffect(() => { document.title = mode ? `${MODE[mode].name} run, Sixth Rotation` : 'Run, Sixth Rotation'; }, [mode]);
-  if (!run) return <div className="page">{fail ? fail instanceof ApiError && [401, 403, 404].includes(fail.status) ? <Empty action={<Link className="btn primary" to="/play">Choose a mode</Link>}>{fail.status === 404 ? 'This run does not exist, or it belongs to someone else.' : fail.message}</Empty> : <Failure what="this run" error={fail} retry={reload} /> : <Loading what="your run" />}</div>;
+  if (!run) return <div className="page">{fail ? fail instanceof ApiError && [401, 403, 404].includes(fail.status) ? <Empty action={<Link className="btn primary" to="/">Choose a mode</Link>}>{fail.status === 404 ? 'This run does not exist, or it belongs to someone else.' : fail.message}</Empty> : <Failure what="this run" error={fail} retry={reload} /> : <Loading what="your run" />}</div>;
   const api: RunApi = { run, busy, error, send, commit, act, reload }, steps = STEPS[run.mode], at = steps.findIndex(s => s[1].includes(run.step));
   const Mode = { draft: Draft, auction: Auction, spin: Spin, create: Create, dream: Dream }[run.mode];
   const played = run.tournament && (run.status !== 'building' || ['tournament', 'qualifier', 'nationals', 'done'].includes(run.step));
-  return <div className={`run mode-${run.mode}`}>
-    <div className="run-bar"><div className="run-in"><h1>{MODE[run.mode].name}</h1><span className="run-kind">{run.ranked ? 'Leaderboard run' : me?.guest ? 'Guest run, not ranked' : 'Extra run, not ranked'}</span>
-      <ol className="stepper">{steps.map(([n], i) => <li key={n} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{n}</li>)}</ol>
-      {run.status !== 'done' && <button className="btn small onteal" onClick={() => setLeaving(true)}>End run</button>}</div></div>
-    {error && <div className="page slim"><Note error={error} /></div>}
+  return <div className="run">
+    <header className="run-head"><h1>{MODE[run.mode].name}</h1><p className="fine">{run.ranked ? 'Ranked run' : me?.guest ? 'Guest run, not ranked' : 'Extra run, not ranked'}{run.status !== 'done' && <button className="btn quiet" onClick={() => setLeaving(true)}>End run</button>}</p>
+      <ol className="run-steps">{steps.map(([n], i) => <li key={n} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><span>{n}</span></li>)}</ol></header>
+    {error && <div><Note error={error} /></div>}
     {run.step === 'lineup' ? <Lineup {...api} /> : played || run.status === 'done' ? <Tour {...api} /> : <Mode {...api} />}
-    {leaving && <Dialog title="End this run?" onClose={() => setLeaving(false)}><p>{run.ranked ? 'This is your leaderboard run for today. Ending it keeps it used, and it scores only what it has earned so far.' : 'The team and its progress will be closed. You can start another run straight away.'} You can also just leave: the run is saved and waits for you.</p>
-      <div className="row"><button className="btn danger" disabled={busy} onClick={async () => { const r = await act({ type: 'abandon' }); if (r) { void refresh().catch(() => {}); navigate('/play'); } }}>End run</button><button className="btn" onClick={() => setLeaving(false)}>Keep playing</button></div></Dialog>}
+    {leaving && <Dialog title="End this run?" onClose={() => setLeaving(false)}><p>{run.ranked ? 'This is your ranked run for today. It scores only what it has earned so far.' : 'You can start another at any time.'} If you just leave, the run is saved.</p>
+      <div className="row"><button className="btn primary" onClick={() => setLeaving(false)}>Keep playing</button><button className="btn" disabled={busy} onClick={async () => { const r = await act({ type: 'abandon' }); if (r) { void refresh().catch(() => {}); navigate('/'); } }}>End run</button></div></Dialog>}
   </div>;
 }

@@ -1,0 +1,20 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http'; import type { AddressInfo } from 'node:net';
+import { createApp } from '../../server/app.ts'; import { openHeadshots } from '../../server/headshots.ts';
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]), Buffer.alloc(40, 1)]), JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]), WEBP = Buffer.concat([Buffer.from('RIFF....WEBPVP8 '), Buffer.alloc(40)]);
+const raw = (port: number, p: string, headers = {}) => new Promise<{ status: number; type: string; tag: string; sniff: string; body: Buffer }>((ok, no) => http.get({ port, host: '127.0.0.1', path: p, headers }, r => { const b: Buffer[] = []; r.on('data', d => b.push(d)); r.on('end', () => ok({ status: r.statusCode!, type: String(r.headers['content-type']), tag: String(r.headers.etag), sniff: String(r.headers['x-content-type-options']), body: Buffer.concat(b) })); }).on('error', no));
+test('pictures are matched by name and served only from the list', async t => {
+  const top = fs.mkdtempSync(path.join(os.tmpdir(), 'sixth-shots-')), dir = path.join(top, 'headshots'), put = (n: string, b: Buffer | string) => fs.writeFileSync(path.join(dir, n), b);
+  const app = createApp({ dbPath: ':memory:', secret: 's', headshotDir: dir }), server = http.createServer(app); await new Promise<void>(r => server.listen(0, '127.0.0.1', r)); const port = (server.address() as AddressInfo).port;
+  try {
+    assert.deepEqual(openHeadshots(dir, 0).list(), {}, 'missing folder'); assert.equal((await raw(port, '/headshots/tobio-kageyama')).status, 404);
+    fs.mkdirSync(dir); put('Tobio Kageyama.png', PNG); put('KŌRAI_hoshiumi.JPG', JPG); put('kotaro bokuto.webp', WEBP); put('atsumu-miya.jpeg', WEBP); // by id, and a WebP under the wrong extension
+    put('Osamu Miya.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>'); put('Hajime Iwaizumi.png', '<html>'); put('Keiji Akaashi.png', Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)])); put('Nobody Here.png', PNG); put('README.md', 'x'); fs.mkdirSync(path.join(dir, 'Yū Nishinoya.png'));
+    fs.writeFileSync(path.join(top, 'secret.png'), PNG); let linked = true; try { fs.symlinkSync(path.join(top, 'secret.png'), path.join(dir, 'Kiyoomi Sakusa.png')); } catch { linked = false; t.diagnostic('this account may not create symlinks, so that case was not checked'); }
+    const shots = openHeadshots(dir, 0); assert.deepEqual(Object.keys(shots.list()).sort(), ['atsumu-miya', 'korai-hoshiumi', 'kotaro-bokuto', 'tobio-kageyama']); if (linked) assert.ok(!('kiyoomi-sakusa' in shots.list()));
+    await new Promise(r => setTimeout(r, 3100)); // the server looks again after a few seconds
+    const list = JSON.parse((await raw(port, '/api/headshots')).body.toString()) as Record<string, string>; assert.equal(Object.keys(list).length, 4);
+    for (const [id, type, body] of [['tobio-kageyama', 'image/png', PNG], ['korai-hoshiumi', 'image/jpeg', JPG], ['kotaro-bokuto', 'image/webp', WEBP], ['atsumu-miya', 'image/webp', WEBP]] as const) { const r = await raw(port, list[id]!); assert.equal(r.status, 200); assert.equal(r.type, type); assert.equal(r.sniff, 'nosniff'); assert.deepEqual(r.body, body); assert.equal((await raw(port, list[id]!, { 'if-none-match': r.tag })).status, 304); }
+    for (const p of ['nobody', '', '../secret.png', '..%2fsecret.png', '%2e%2e/secret.png', '..%5csecret.png', 'Tobio%20Kageyama.png', 'README.md', 'osamu-miya', 'hajime-iwaizumi', 'keiji-akaashi', 'yu-nishinoya', '__proto__']) { const r = await raw(port, '/headshots/' + p); assert.equal(r.status, 404, p); assert.ok(!r.body.includes(PNG)); }
+    const before = shots.list()['tobio-kageyama']; put('Tobio Kageyama.png', Buffer.concat([PNG, PNG])); assert.notEqual(shots.list()['tobio-kageyama'], before, 'a changed file gets a new address');
+  } finally { server.closeAllConnections(); server.close(); app.close(); fs.rmSync(top, { recursive: true, force: true }); }
+});

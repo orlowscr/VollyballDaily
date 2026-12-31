@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadFromDisk } from '../shared/load-node.ts';
-import { db } from '../shared/db.ts';
+import { db, playSchools } from '../shared/db.ts';
 import { makeRng } from '../shared/rng.ts';
 import { schoolSquad } from '../shared/ai.ts';
 import { simulateMatch } from '../shared/engine.ts';
@@ -9,7 +9,7 @@ import { describe as say, rallyLines } from '../shared/commentary.ts';
 import type { MatchEvent, Rally } from '../shared/types.ts';
 
 loadFromDisk();
-const S = [...db.schools.keys()], rng = makeRng('talk'), name = (id: string) => db.players.get(id)!.name, team = (s: 0 | 1) => ['HOME', 'AWAY'][s]!;
+const S = playSchools().map(s => s.id), rng = makeRng('talk'), name = (id: string) => db.players.get(id)!.name, team = (s: 0 | 1) => ['HOME', 'AWAY'][s]!;
 const rallies: Rally[] = Array.from({ length: 80 }, (_, i) => simulateMatch(schoolSquad('a', S[i % 16]!, rng), schoolSquad('b', S[(i * 5 + 3) % 16]!, rng), 5, 'c' + i)).flatMap(m => m.rallies);
 const lines = rallies.flatMap((r, i) => rallyLines(r, i, name, team).map(x => ({ ...x, r })));
 const KILL = /crushes it|and it lands|for the point|detonates|over the top of everything|and scores|no chance|it drops|finds the floor|hammers|gone!/i;

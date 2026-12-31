@@ -12,10 +12,11 @@ import { addDays, createClock, weekStart, type Clock } from './clock.ts';
 import { GameError, type Base, type Ctx } from './modes/common.ts';
 import { initRun, reduce, runView } from './modes/index.ts';
 import { buildField } from './modes/spin.ts';
+import { openHeadshots } from './headshots.ts';
 import { newId, openStore, type Run, type User } from './store.ts';
 
 export interface AppOptions {
-  dbPath: string; secret: string; clock?: Clock; distDir?: string; cookieSecure?: boolean; trustProxy?: boolean;
+  dbPath: string; secret: string; clock?: Clock; distDir?: string; /** folder with the user's own pictures */ headshotDir?: string; cookieSecure?: boolean; trustProxy?: boolean;
   /** extra origins allowed to POST (the dev server) */ origins?: string[];
   /** requests per window: auth per IP per 10 minutes, actions per user per minute */ limits?: { auth: number; action: number };
 }
@@ -36,12 +37,13 @@ function limiter(max: number, windowMs: number) {
   };
 }
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
-const FEATURED: Record<ModeId, string> = { draft: 'Sixteen schools, one board, and somebody always reaches too early.', auction: 'Five rivals, one purse each. Make them pay for what you never wanted.', spin: 'No choices, no mercy. Let the wheel pick your seven.', create: 'Borrow the best of eight players and lead a school yourself.', dream: 'One slot at a time, one gem in every pool. Reach nationals.' };
+const FEATURED: Record<ModeId, string> = { draft: 'Draft against 15 schools.', auction: 'Bid against five rivals.', spin: 'The wheel picks your seven.', create: 'Build a player from six others.', dream: 'Pick one of four for every slot.' };
 
 export function createApp(o: AppOptions) {
   if (!db.config) loadFromDisk();
   const store = openStore(o.dbPath), clock = o.clock ?? createClock(), limits = o.limits ?? { auth: 30, action: 600 };
   const authLimit = limiter(limits.auth, 600_000), actionLimit = limiter(limits.action, 60_000), dist = path.resolve(o.distDir ?? fileURLToPath(new URL('../dist', import.meta.url)));
+  const headshots = openHeadshots(o.headshotDir ?? fileURLToPath(new URL('../headshots', import.meta.url)));
   const catalogJson = Buffer.from(JSON.stringify(db.catalog)), catalogGz = gzipSync(catalogJson), catalogTag = `"${createHash('sha256').update(catalogJson).digest('hex').slice(0, 20)}"`;
 
   const secretSeed = (label: string) => createHmac('sha256', o.secret).update(label).digest('hex');
@@ -117,7 +119,7 @@ export function createApp(o: AppOptions) {
       return found?.pass && ok ? signIn(req, res, found.id) : fail(401, 'Wrong name or password');
     }
     if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.'-]{1,18}[\p{L}\p{N}]$/u.test(name)) fail(400, 'Names are 3 to 20 letters or digits');
-    if (/^(guest|house squad)/i.test(name)) fail(400, 'That name is reserved'); if (password.length < 8) fail(400, 'Use a password of at least 8 characters');
+    if (/^(guest|computer)/i.test(name)) fail(400, 'That name is reserved'); if (password.length < 8) fail(400, 'Use a password of at least 8 characters');
     if (store.userByName(name)) fail(409, 'That name is taken');
     const pass = await hashPassword(password); // the name may have been taken meanwhile, hence the second check
     if (store.userByName(name)) fail(409, 'That name is taken');
@@ -138,6 +140,7 @@ export function createApp(o: AppOptions) {
       case 'GET home': return home(signedIn());
       case 'GET me': return me(signedIn());
       case 'GET stats': return store.stats();
+      case 'GET headshots': return headshots.list();
       case 'GET field': return { day: clock.day(), squads: field(clock.day()) };
       case 'GET leaderboard': {
         const period = url.searchParams.get('period') ?? 'daily', mode = url.searchParams.get('mode') ?? 'all', day = clock.day();
@@ -166,11 +169,13 @@ export function createApp(o: AppOptions) {
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
     if (o.cookieSecure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
+      if (!URL.canParse(req.url ?? '/', 'http://local')) fail(400, 'Bad address');
       const url = new URL(req.url ?? '/', 'http://local');
       if (url.pathname === '/api/catalog' && req.method === 'GET') {
         res.setHeader('ETag', catalogTag); res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Vary', 'Accept-Encoding'); if (req.headers['if-none-match'] === catalogTag) { res.writeHead(304); res.end(); return; }
         const gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? '')); if (gz) res.setHeader('Content-Encoding', 'gzip'); res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.writeHead(200); res.end(gz ? catalogGz : catalogJson); return;
       }
+      if (url.pathname.startsWith('/headshots/') && (req.method === 'GET' || req.method === 'HEAD')) { if (!headshots.serve(url.pathname.slice(11), req, res)) fail(404, 'No picture'); return; }
       if (url.pathname.startsWith('/api/')) json(req, res, 200, await api(req, res, url)); else serveStatic(req, res, url);
     } catch (e) {
       const status = e instanceof HttpError ? e.status : e instanceof GameError ? 400 : 500; if (status === 500) console.error(`${req.method} ${req.url}`, e);

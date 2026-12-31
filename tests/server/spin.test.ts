@@ -15,7 +15,7 @@ test('spins only offer legal signings; the field is shared, honest and rolls ove
     if (res && v.lastSpin && r.step !== 'wheel') assert.ok(v.lastSpin.wheel.some(w => w.id === v.lastSpin!.id));
   } });
   let v = run.view as SpinView; assert.deepEqual(lineupErrors(v.lineup), []); assert.ok(v.coachId); assert.equal(v.field.length, 19); assert.equal(v.field.filter(f => f.seed).length, 8);
-  assert.ok(v.field.every(f => f.house && f.owner === 'House squad' && !teamErrors(f.team).length)); await a.fails(run, { type: 'submit' });
+  assert.ok(v.field.every(f => f.house && f.owner === 'Computer' && !teamErrors(f.team).length)); await a.fails(run, { type: 'submit' });
   run = await playThrough(a, run); assert.equal(run.tournament!.teams.length, 20); assert.equal(run.tournament!.teams.at(-1)!.id, 'user');
   v = run.view as SpinView; assert.deepEqual(v.ranking, { rank: 1, of: 1, seedChance: 'strong' });
   run = (await a.act(run, { type: 'submit' })).run; assert.ok((run.view as SpinView).submitted); await a.fails(run, { type: 'submit' });

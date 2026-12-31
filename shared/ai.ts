@@ -1,6 +1,6 @@
 /** Shared squad-building judgement for AI teams in every mode. */
-import type { Coach, LineupPlayer, PlanId, Player, School, TeamSetup } from './types.ts';
-import { db, PLAN_IDS } from './db.ts';
+import type { Coach, Gameplan, LineupPlayer, PlanId, Player, School, TeamSetup } from './types.ts';
+import { coachOf, db, PLAN_IDS } from './db.ts';
 import { activeSynergies, baseSkills } from './synergy.ts';
 import { addPlayer, canTake, openSlot } from './roster.ts';
 import type { Rng } from './rng.ts';
@@ -26,7 +26,7 @@ export function fitValue(p: Player, lineup: LineupPlayer[], coachId?: string, ch
   const ps = lineup.map(l => l.player), gain = synergyValue([...ps, p], coachId) - baseline(lineup, coachId);
   const coach = coachId ? db.coaches.get(coachId) : undefined, k = baseSkills(p);
   const cf = coach ? coach.effects.reduce((a, e) => a + (e.pct > 0 && (e.scope === 'all' || e.scope === p.pos) ? e.pct * k[e.skill] * .5 : 0), 0) : 0;
-  return roleValue(p) + gain * 1.1 * chemistry + cf + (p.pos === 'LI' ? 9 : 0); // a libero lifts the whole back row
+  return roleValue(p) + gain * .45 * chemistry + cf + (p.pos === 'LI' ? 9 : 0); // a libero lifts the whole back row
 }
 export function pickPlayer(pool: Player[], mine: LineupPlayer[], others: LineupPlayer[][], coachId: string | undefined, rng: Rng, noise = 3): Player {
   const byPos = new Map<string, number[]>(); // role values per position, best first
@@ -38,15 +38,16 @@ export function pickPlayer(pool: Player[], mine: LineupPlayer[], others: LineupP
 }
 /** The plan the squad is built for: stat fit, the coach's taste, and the matchup when it is known. */
 export function bestPlan(t: TeamSetup, versus?: PlanId): PlanId {
-  const coach = db.coaches.get(t.coachId)!, avg = (p: { stat: keyof Player['stats']; pos?: string[] }) => { const ps = t.lineup.map(l => l.player).filter(x => !p.pos || p.pos.includes(x.pos)); return ps.length ? ps.reduce((a, x) => a + x.stats[p.stat], 0) / ps.length : 60; };
-  return PLAN_IDS.map(id => { const p = db.plans.get(id)!, fit = p.fit.length ? p.fit.reduce((a, f) => a + avg(f), 0) / p.fit.length : 74;
+  const coach = db.coaches.get(t.coachId)!, mean = (all: Player[], f: Gameplan['fit'][number]) => { const ps = all.filter(x => !f.pos || f.pos.includes(x.pos)); return ps.length ? ps.reduce((a, x) => a + x.stats[f.stat], 0) / ps.length : 3; };
+  const cast = [...db.players.values()], mine = t.lineup.map(l => l.player), edge = (f: Gameplan['fit'][number]) => (mean(mine, f) - mean(cast, f)) * 10; // better than the average player at what the plan asks for
+  return PLAN_IDS.map(id => { const p = db.plans.get(id)!, fit = p.fit.length ? p.fit.reduce((a, f) => a + edge(f), 0) / p.fit.length : 3;
     return { id, v: fit + (coach.preferred.includes(id) ? 6 : 0) + (versus && p.beats.includes(versus) ? 7 : 0) - (versus && db.plans.get(versus)!.beats.includes(id) ? 7 : 0) }; }).sort((a, b) => b.v - a.v)[0]!.id;
 }
 /** Fill in ace, captain and gameplan for an AI side. */
 export function finishTeam(base: { id: string; name: string; schoolId: string; coachId: string; lineup: LineupPlayer[]; owner?: TeamSetup['owner']; ownerName?: string }, rng: Rng): TeamSetup {
   const school = db.schools.get(base.schoolId)!, st = base.lineup.filter(l => l.slot !== 'SUB').map(l => l.player);
   const ace = [...st].filter(p => p.pos !== 'S').sort((a, b) => baseSkills(b).attack - baseSkills(a).attack)[0]!;
-  const cap = [...base.lineup].map(l => l.player).sort((a, b) => (b.stats.tec + b.stats.sta) * b.year - (a.stats.tec + a.stats.sta) * a.year)[0]!;
+  const cap = [...base.lineup].map(l => l.player).sort((a, b) => b.stats.gs - a.stats.gs || b.total - a.total)[0]!;
   const t: TeamSetup = { owner: 'ai', ...base, colors: school.colors, aceId: ace.id, captainId: cap.id, plan: 'balanced' };
   const coach = db.coaches.get(base.coachId)!; t.plan = rng() < .55 ? bestPlan(t) : rng.pick(coach.preferred); return t;
 }
@@ -56,9 +57,10 @@ export function autoSquad(id: string, school: School, coach: Coach, pool: Player
   while (lineup.length < 7) { const p = pickPlayer(left.slice(0, Math.max(40, Math.round(left.length * (.35 + quality * .65)))).concat(lineup.length < 6 ? left.slice(-30) : []), lineup, [], coach.id, rng, 4 + (1 - quality) * 22); lineup = addPlayer(lineup, p); left.splice(left.indexOf(p), 1); }
   return finishTeam({ id, name, schoolId: school.id, coachId: coach.id, lineup }, rng);
 }
-/** A school's own seven, optionally built around a custom player who always starts. */
+/** A school without a coach borrows one whose own school does not compete.
+ * A school's own seven, optionally built around a custom player who always starts. */
 export function schoolSquad(id: string, schoolId: string, rng: Rng, star?: Player): TeamSetup {
-  const school = db.schools.get(schoolId)!, coach = [...db.coaches.values()].find(c => c.schoolId === schoolId)!; let lineup: LineupPlayer[] = star ? addPlayer([], star) : [];
+  const school = db.schools.get(schoolId)!, coach = coachOf(schoolId) ?? [...db.coaches.values()].find(c => db.schools.get(c.schoolId)!.partial) ?? rng.pick([...db.coaches.values()]); let lineup: LineupPlayer[] = star ? addPlayer([], star) : [];
   const all = [...db.players.values()].filter(p => p.schoolId === schoolId).sort((a, b) => roleValue(b) - roleValue(a));
   for (const pos of ['S', 'OH', 'OH', 'OPP', 'MB', 'MB', 'LI', 'OH', 'MB', 'OPP', 'S'] as const) { if (lineup.length === 7) break;
     if (pos !== 'LI' && openSlot(lineup, pos) === 'SUB' && !lineup.some(l => l.player.pos === 'LI') && all.some(x => x.pos === 'LI') && star?.pos !== 'LI') continue; // keep the bench for the libero

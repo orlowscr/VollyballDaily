@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadFromDisk } from '../shared/load-node.ts';
-import { db } from '../shared/db.ts';
+import { db, playSchools } from '../shared/db.ts';
 import { makeRng } from '../shared/rng.ts';
 import { schoolSquad } from '../shared/ai.ts';
 import { simulateMatch } from '../shared/engine.ts';
@@ -9,7 +9,7 @@ import { bracketPairs, createTournament, currentRound, PLACEMENT_LABEL, playOut,
 import type { Fixture, FormatId, Stage, TeamSetup, Tournament } from '../shared/types.ts';
 
 loadFromDisk();
-const S = [...db.schools.keys()], rng = makeRng('tour');
+const S = playSchools().map(s => s.id), rng = makeRng('tour');
 const mk = (n: number): TeamSetup[] => Array.from({ length: n }, (_, i) => ({ ...schoolSquad(`t${i}`, S[i % 16]!, rng), name: `T${i}` }));
 const SIZE: Record<FormatId, number> = { draft16: 16, auction6: 6, spin20: 20, schools16: 16, qualifier4: 4, nationals16: 16 };
 const TOTAL: Record<FormatId, number> = { draft16: 24 + 16 + 3, auction6: 15 + 3, spin20: 30 + 15, schools16: 24 + 7, qualifier4: 5, nationals16: 15 };

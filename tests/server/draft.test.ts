@@ -8,8 +8,8 @@ let app: Awaited<ReturnType<typeof boot>>, me: Client; before(async () => { app 
 
 test('full draft run', async () => {
   let run = await me.start('draft'); const d = () => run.view as DraftView;
-  await me.fails(run, { type: 'pick', playerId: 'orrin-vale' }); await me.fails(run, { type: 'school', schoolId: 'nowhere' });
-  run = (await me.act(run, { type: 'school', schoolId: 'quarry' })).run;
+  await me.fails(run, { type: 'pick', playerId: 'tobio-kageyama' }); await me.fails(run, { type: 'school', schoolId: 'nowhere' });
+  run = (await me.act(run, { type: 'school', schoolId: 'nekoma' })).run;
   assert.equal(new Set(d().order).size, 16); assert.equal(d().order[d().position! - 1], d().userTeamId);
   // reverse order: everyone after the user has a coach already, everyone before is still waiting
   const pos = d().position! - 1; for (const r of d().rivals) assert.equal(!!r.coachId, d().order.indexOf(r.id) > pos);

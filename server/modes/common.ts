@@ -1,11 +1,11 @@
 /** What every mode shares: lineup step, tournament step and the result. Reducers are pure: no clock, SQL or HTTP. */
-import type { Action, ActionResponse, FieldSquad, ModeId, RivalView, RunView, SquadView } from '../../shared/api.ts';
+import type { Action, ActionResponse, BuildStep, FieldSquad, ModeId, RivalView, RunView, SquadView } from '../../shared/api.ts';
 import type { LineupPlayer, MatchResult, PlanId, Player, Slot, TeamSetup, Tournament } from '../../shared/types.ts';
 import { db } from '../../shared/db.ts';
 import { makeRng, type Rng } from '../../shared/rng.ts';
-import { openPositions, swapSub, teamErrors } from '../../shared/roster.ts';
+import { addPlayer, openPositions, swapSub, teamErrors } from '../../shared/roster.ts';
 import { PLACEMENT_LABEL, playOut, playRound, userAlive, userFixture } from '../../shared/tournament.ts';
-import { autoSquad, finishTeam } from '../../shared/ai.ts';
+import { finishTeam } from '../../shared/ai.ts';
 import { teamStrength } from '../../shared/synergy.ts';
 
 /** An illegal action. Becomes a 400 and changes nothing. */
@@ -13,11 +13,14 @@ export class GameError extends Error {}
 export function need(ok: unknown, message: string): asserts ok { if (!ok) throw new GameError(message); }
 
 export const USER = 'user';
-export interface Ctx { seed: string; now: number; runId: string; userName: string; ranked: boolean; /** today's shared field, spin only */ field: FieldSquad[] }
+export interface Ctx { seed: string; now: number; runId: string; userName: string; ranked: boolean; /** today's shared field, spin only */ field: FieldSquad[]; /** set while the computer builds one opponent */ bot?: Entrant }
+/** An opponent: the scouting view plus, once finished, everything the engine needs. */
+export type Rival = RivalView & Partial<TeamSetup>;
 export interface Base {
   mode: ModeId; step: string; /** actions so far; gives each action its own random stream */ n: number;
   teamName: string; schoolId?: string; coachId?: string; lineup: LineupPlayer[];
-  captainId?: string; aceId?: string; plan?: PlanId; rivals: RivalView[];
+  captainId?: string; aceId?: string; plan?: PlanId; rivals: Rival[];
+  /** every step of the build, in order */ steps: BuildStep[];
   tournament?: Tournament; matchIds: string[];
   tally: { wins: number; losses: number; giant: boolean; marathon: boolean; finalSweep: boolean };
   result?: RunView['result'];
@@ -33,7 +36,7 @@ export interface Mode<S extends Base> {
   act(s: S, a: Action, ctx: Ctx): Omit<Out<S>, 'state'> | void;
   view(s: S, ctx: Ctx): RunView['view'];
 }
-export const base = (mode: ModeId, step: string): Base => ({ mode, step, n: 0, teamName: '', lineup: [], rivals: [], matchIds: [], tally: { wins: 0, losses: 0, giant: false, marathon: false, finalSweep: false } });
+export const base = (mode: ModeId, step: string): Base => ({ mode, step, n: 0, teamName: '', lineup: [], rivals: [], steps: [], matchIds: [], tally: { wins: 0, losses: 0, giant: false, marathon: false, finalSweep: false } });
 export const rngFor = (s: Base, ctx: Ctx, label: string): Rng => makeRng(`${ctx.seed}:${label}:${s.n}`);
 export const allPlayers = () => [...db.players.values()];
 export const allCoaches = () => [...db.coaches.values()];
@@ -41,7 +44,9 @@ export const getPlayer = (id: unknown): Player => { const p = db.players.get(id 
 export const wrongStep = (s: Base): never => { throw new GameError(s.step === 'done' ? 'This run is finished' : `That is not possible in the ${s.step} step`); };
 
 /** Coach and school belong together in modes where the user does not choose a school. */
-export function signCoach(s: Base, coachId: string) { const c = db.coaches.get(coachId)!; s.coachId = c.id; s.schoolId = c.schoolId; }
+export function signCoach(s: Base, coachId: string) { const c = db.coaches.get(coachId)!; s.coachId = c.id; s.schoolId = c.schoolId; s.steps.push({ kind: 'coach', id: c.id }); }
+/** Adds a player to a squad and to its build log. */
+export function signPlayer(s: { lineup: LineupPlayer[] }, log: BuildStep[], p: Player, price?: number) { s.lineup = addPlayer(s.lineup, p); log.push({ kind: 'player', id: p.id, ...(price === undefined ? {} : { price }) }); }
 /** Enter the lineup step with sensible defaults for captain, ace and plan. */
 export function toLineup(s: Base, ctx: Ctx) {
   const t = finishTeam({ id: USER, name: s.teamName, schoolId: s.schoolId!, coachId: s.coachId!, lineup: s.lineup }, rngFor(s, ctx, 'defaults'));
@@ -98,14 +103,22 @@ export function abandon(s: Base) {
 
 /* ---------- views ---------- */
 export const squadView = (s: Base): SquadView => ({ teamName: s.teamName, schoolId: s.schoolId, coachId: s.coachId, lineup: s.lineup, openPositions: openPositions(s.lineup), captainId: s.captainId, aceId: s.aceId, plan: s.plan });
-export const rivalView = (r: RivalView): RivalView => ({ id: r.id, name: r.name, schoolId: r.schoolId, coachId: r.coachId, lineup: r.lineup, captainId: r.captainId, aceId: r.aceId, plan: r.plan });
+export const rivalView = (r: RivalView): RivalView => ({ id: r.id, name: r.name, schoolId: r.schoolId, coachId: r.coachId, lineup: r.lineup, captainId: r.captainId, aceId: r.aceId, plan: r.plan, built: r.built });
 /** Tournament without the seed, which would reveal every future result. */
 export const hideSeed = <T extends { seed: string }>(t: T): T => ({ ...t, seed: '' });
 
-/** AI squad scouted from a limited board: `depth` candidates per starting job, so strength can be tuned below autoSquad's full-pool floor. */
-export function scoutSquad(id: string, schoolId: string, rng: Rng, depth: number, quality: number, name?: string): TeamSetup {
-  const all = rng.shuffle(allPlayers()), jobs: [string, number][] = [['S', 1], ['OH', 2], ['OPP', 1], ['MB', 2], ['LI', 1]];
-  return autoSquad(id, db.schools.get(schoolId)!, rng.pick(allCoaches()), jobs.flatMap(([pos, n]) => all.filter(p => p.pos === pos).slice(0, Math.max(n, Math.round(n * depth)))), rng, quality, name);
+/* ---------- opponents ---------- */
+/** What a bot may look at: exactly the step and view the API would show a user in its place. */
+export type Decide = (step: string, view: RunView['view'], rng: Rng) => Action;
+export interface Entrant { id: string; schoolId: string; /** Create: the character being rebuilt */ heroId?: string }
+export const rivalCtx = (ctx: Ctx, who: Entrant): Ctx => ({ ...ctx, seed: `${ctx.seed}:rival:${who.id}`, runId: `${ctx.runId}-${who.id}`, userName: db.schools.get(who.schoolId)!.name, ranked: false, field: [], bot: who });
+/** Builds one opponent by playing the mode's own build steps, so every limit the user has applies to it as well. */
+export function buildRival<S extends Base>(mode: Mode<S>, ctx: Ctx, who: Entrant, decide: Decide, onAction?: (a: Action) => void): Rival {
+  const school = db.schools.get(who.schoolId)!, c = rivalCtx(ctx, who), rng = makeRng(c.seed + ':mind'), s = mode.init(c);
+  while (s.step !== 'lineup') { const a = decide(s.step, mode.view(s, c), rng); onAction?.(a); s.n++; mode.act(s, a, c); }
+  return { ...userTeam(s, c), id: who.id, name: school.name, schoolId: school.id, colors: school.colors, owner: 'ai', ownerName: undefined, built: s.steps };
 }
-/** Invented club names for generated squads that do not represent a school. */
-export const CLUBS = ['Harbour Lanterns', 'Copper Finch Club', 'Paper Comets', 'Rooftop Assembly', 'Midnight Ferry', 'Juniper Street VC', 'The Loose Threads', 'Granite Swifts', 'Orchard Nine', 'Signal Hill Club', 'Velvet Hammers', 'Tin Roof Union', 'Riverbend Owls', 'Static Bloom', 'Old Mill Rockets', 'Saffron Tide', 'Winter Garden VC', 'Blue Ladder Club', 'The Long Echo', 'Foxglove Athletic', 'Second Sunrise', 'Marble Arcade', 'Canal Side Six', 'Thunder Parish'];
+/** The engine's view of a finished opponent. */
+export function asTeam(r: Rival): TeamSetup { const { built: _, ...t } = r; return t as TeamSetup; }
+/** Completes a shared-pool rival (draft, auction) once its seven are signed. */
+export const closeRival = (r: Rival, rng: Rng): Rival => ({ ...finishTeam({ id: r.id, name: r.name, schoolId: r.schoolId, coachId: r.coachId!, lineup: r.lineup }, rng), built: r.built });

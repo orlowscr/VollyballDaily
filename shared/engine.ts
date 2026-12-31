@@ -6,9 +6,9 @@ import type { Gameplan, MatchEvent, MatchResult, Player, PlayerLine, Rally, Side
 import { db } from './db.ts';
 import { makeRng } from './rng.ts';
 import { teamErrors } from './roster.ts';
-import { prepareTeam, type Prepared, type SkillSet } from './synergy.ts';
+import { prepareTeam, unit, type Prepared, type SkillSet } from './synergy.ts';
 
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const logit = (p: number) => Math.log(p / (1 - p));
 /** Moves a base probability by a skill difference. SCALE is the single "how much does skill matter" dial. */
@@ -104,7 +104,7 @@ export function simulateMatch(home: TeamSetup, away: TeamSetup, bestOf: 3 | 5, s
       ev.push({ t: 'set', side, p: setter, r: sq >= .74 ? 'great' : sq >= .42 ? 'ok' : 'poor', style: o.style, p2: o.id, to: hit });
       const al = L(side, o.id); al.attempts++; tire(side, o.id, 1.25);
       const quick = o.style === 'quick', atk = sk(side, o.id, quick ? 'quick' : 'attack') + (sq - .55) * 24 + (o.back ? -3 : 0) + (quick ? 3.5 : 0);
-      const tec = me.byId.get(o.id)!.stats.tec, tip = rng() < .04 + Math.max(0, tec - 60) / 420 + (P.attackRisk < 0 ? .04 : 0) + (sq < .35 ? .08 : 0);
+      const tec = unit(me.byId.get(o.id)!.stats.tec), tip = rng() < .04 + Math.max(0, tec - 60) / 420 + (P.attackRisk < 0 ? .04 : 0) + (sq < .35 ? .08 : 0);
       const style = tip ? 'tip' : o.style;
       // error
       if (rng() < odds(.125, -(atk - 70) * .4 - (tec - 68) * .1) * (1 + P.attackRisk * .4) * (tip ? .5 : 1)) {

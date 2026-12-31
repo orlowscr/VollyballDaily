@@ -41,7 +41,15 @@ export function createTournament(format: FormatId, teams: TeamSetup[], userTeamI
   else if (format === 'spin20') first = tableStage('qualifying', 'Qualifying', pots(ids.slice(8), 2), 4);
   else if (format === 'qualifier4') first = koStage('q1', 'Opening Round', [[ids[0]!, ids[3]!], [ids[1]!, ids[2]!]]);
   else first = koStage('r16', 'Round of 16', bracketPairs(ids));
-  return { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {} };
+  const t: Tournament = { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {} }; choosePlans(t); return t;
+}
+/**
+ * Some computer teams adapt to the opponent's last gameplan as soon as a round is drawn, so the plan shown before a match is the plan played.
+ * The user always chooses last, knowing it.
+ */
+function choosePlans(t: Tournament) {
+  const rd = currentRound(t); if (!rd) return; const plan = new Map(t.teams.map(x => [x.id, x.plan]));
+  for (const f of rd.fixtures) for (const [id, oid] of [[f.a, f.b], [f.b, f.a]] as const) if (id !== t.userTeamId && makeRng(`${t.seed}:${f.id}:${id}`)() <= .35) { const i = t.teams.findIndex(x => x.id === id); t.teams[i] = { ...t.teams[i]!, plan: bestPlan(t.teams[i]!, plan.get(oid)!) as PlanId }; }
 }
 export const team = (t: Tournament, id: string) => t.teams.find(x => x.id === id)!;
 export const currentRound = (t: Tournament) => t.done ? null : t.stages[t.stageIdx]!.rounds[t.roundIdx]!;
@@ -50,21 +58,20 @@ export const userAlive = (t: Tournament) => !t.done && !(t.userTeamId in t.place
 
 const loser = (f: Fixture) => f.result!.winner === 0 ? f.b : f.a, winner = (f: Fixture) => f.result!.winner === 0 ? f.a : f.b;
 /**
- * Plays every fixture of the current round and moves on. AI teams may adjust their gameplan to the opponent.
+ * Plays every fixture of the current round and moves on.
  * Returns the full result of the user's match, if they had one.
  */
 export function playRound(t: Tournament): { userMatch?: MatchResult; fixture?: Fixture } {
   const rd = currentRound(t); if (!rd) throw new Error('This tournament is over');
   const st = t.stages[t.stageIdx]!; let out: { userMatch?: MatchResult; fixture?: Fixture } = {};
   for (const f of rd.fixtures) {
-    const adjust = (id: string, oid: string): TeamSetup => { const x = team(t, id), r = makeRng(`${t.seed}:${f.id}:${id}`); if (id === t.userTeamId || r() > .35) return x; return { ...x, plan: bestPlan(x, team(t, oid).plan) as PlanId }; };
-    const m = simulateMatch(adjust(f.a, f.b), adjust(f.b, f.a), f.bestOf, `${t.seed}:${f.id}`);
+    const m = simulateMatch(team(t, f.a), team(t, f.b), f.bestOf, `${t.seed}:${f.id}`);
     f.result = { winner: m.winner, sets: m.sets, setsWon: m.setsWon, mvpId: m.mvpId };
     if (f.a === t.userTeamId || f.b === t.userTeamId) out = { userMatch: m, fixture: f };
     for (const g of st.groups ?? []) { if (!g.teamIds.includes(f.a)) continue; [f.a, f.b].forEach((id, s) => { const r = g.table.find(x => x.teamId === id)!, won = m.winner === s; r[won ? 'w' : 'l']++; r.sw += m.setsWon[s]!; r.sl += m.setsWon[1 - s]!; for (const p of m.sets) { r.pf += p[s]!; r.pa += p[1 - s]!; } }); g.table = sortTable(g.table, t.teams.map(x => x.id)); }
   }
   if (++t.roundIdx >= st.rounds.length) { t.roundIdx = 0; advance(t, st); }
-  return out;
+  choosePlans(t); return out;
 }
 /** Plays the remaining rounds once the user is out, so the bracket and champion are complete. */
 export function playOut(t: Tournament) { while (!t.done && !userAlive(t)) playRound(t); }

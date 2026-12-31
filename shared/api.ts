@@ -27,7 +27,10 @@ export interface SquadView {
   teamName: string; schoolId?: string; coachId?: string; lineup: LineupPlayer[]; openPositions: Pos[];
   captainId?: string; aceId?: string; plan?: PlanId;
 }
-export interface RivalView { id: string; name: string; schoolId: string; coachId?: string; lineup: LineupPlayer[]; captainId?: string; aceId?: string; plan?: PlanId }
+export interface RivalView { id: string; name: string; schoolId: string; coachId?: string; lineup: LineupPlayer[]; captainId?: string; aceId?: string; plan?: PlanId;
+  /** How this opponent was built, in order, by the same rules as the user. Shown when scouting. */ built?: BuildStep[] }
+/** One step of a build: a drafted, bought, spun or chosen player; a coach; or, in Create, a stat taken from a character. */
+export interface BuildStep { kind: 'player' | 'coach' | 'stat'; id: string; price?: number; stat?: StatKey; value?: number }
 
 /** steps: school -> coach -> draft -> lineup -> tournament -> done */
 export interface DraftView extends SquadView {
@@ -52,11 +55,11 @@ export interface SpinView extends SquadView {
   lastSchool?: { schoolId: string; reel: string[] }; lastSpin?: { type: 'player' | 'coach'; id: string; wheel: { type: 'player' | 'coach'; id: string }[] };
   field: FieldSquad[]; submitted: boolean; ranking?: { rank: number; of: number; seedChance: 'locked' | 'strong' | 'possible' | 'unlikely' };
 }
-export interface FieldSquad { teamId: string; seed: number | null; team: TeamSetup; owner: string; placement: string; house: boolean }
-export type TakeKey = StatKey | 'height' | 'weight';
+export interface FieldSquad { teamId: string; seed: number | null; team: TeamSetup; owner: string; placement: string; /** true when the computer spun it */ house: boolean; built?: BuildStep[] }
+export type TakeKey = StatKey;
 /** steps: setup -> spin -> take -> ... -> sign -> lineup -> tournament -> done */
 export interface CreateView extends SquadView {
-  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; year?: 1 | 2 | 3; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
+  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
   landed?: string; /** the reel shown while spinning, landed player last */ reel?: string[];
   taken: { key: TakeKey; value: number; fromId: string }[]; remaining: TakeKey[];
   built?: Player; potential?: number; offers?: { schoolId: string; tier: 'Powerhouse' | 'Contender' | 'Challenger' | 'Project'; pitch: string; strength: number; recruitBoost: number }[];
@@ -80,7 +83,7 @@ export type Action =
   | { type: 'pull' }                                // spin: school reel
   | { type: 'spin' }                                // spin: player wheel (and the bonus coach pull); create: character reel
   | { type: 'reroll' }                              // create, dream
-  | { type: 'setup'; name: string; pos: Pos; year: 1 | 2 | 3 } // create
+  | { type: 'setup'; name: string; pos: Pos } // create
   | { type: 'take'; key: TakeKey }                  // create
   | { type: 'offer'; schoolId: string }             // create
   | { type: 'swap'; slot: Slot }                    // lineup step: swap the substitute in
@@ -98,7 +101,7 @@ export interface Profile {
   matches: number; wins: number; losses: number; titles: number; placements: Record<string, number>;
   byMode: Record<ModeId, { runs: number; titles: number; best?: string }>;
   topPlayers: { id: string; uses: number; wins: number }[]; topSynergies: { id: string; uses: number; wins: number }[];
-  records: { label: string; value: string }[]; bestRuns: RunCard[]; recentRuns: RunCard[]; customPlayers: Player[];
+  records: { label: string; value: string; /** how much stronger the beaten side was, internal 0-100 scale */ rating?: number }[]; bestRuns: RunCard[]; recentRuns: RunCard[]; customPlayers: Player[];
 }
 export interface GlobalStats {
   matches: number; players: { id: string; uses: number; wins: number }[]; synergies: { id: string; uses: number; wins: number }[];
@@ -118,5 +121,7 @@ export interface StoredMatch { id: string; runId: string; stage: string; result:
  *  GET  /api/leaderboard?period=daily|weekly|all&mode=<ModeId|all> -> { rows: BoardRow[]; me?: BoardRow; day: string }
  *  GET  /api/profile/:id -> Profile   (id "me" allowed)
  *  GET  /api/stats -> GlobalStats     GET /api/field -> { day: string; squads: FieldSquad[] }
+ *  GET  /api/headshots -> { [playerId]: url }   only characters with a picture file
+ *  GET  /headshots/:playerId -> the picture, 404 when there is none
  * Errors: { error: string } with 400/401/403/404/409/429.
  */

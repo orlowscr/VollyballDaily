@@ -1,26 +1,29 @@
 /** English auction against five rivals with different tastes. */
 import type { ActionResponse, AuctionView } from '../../shared/api.ts';
-import type { Player, Pos, TeamSetup } from '../../shared/types.ts';
+import type { Coach, Player, Pos } from '../../shared/types.ts';
 import { db } from '../../shared/db.ts';
-import { addPlayer, canTake, openSlot, POSITIONS } from '../../shared/roster.ts';
-import { finishTeam, fitValue, pickPlayer, roleValue } from '../../shared/ai.ts';
+import { canTake, openSlot, POSITIONS } from '../../shared/roster.ts';
+import { fitValue, pickPlayer, roleValue } from '../../shared/ai.ts';
 import { baseSkills } from '../../shared/synergy.ts';
 import { createTournament } from '../../shared/tournament.ts';
 import { makeRng } from '../../shared/rng.ts';
-import { allCoaches, allPlayers, base, bySeed, getPlayer, need, rivalView, rngFor, sharedAct, signCoach, squadView, toLineup, USER, wrongStep, type Base, type Ctx, type Mode } from './common.ts';
+import { allCoaches, allPlayers, asTeam, base, bySeed, closeRival, getPlayer, need, rivalView, rngFor, sharedAct, signCoach, signPlayer, squadView, toLineup, USER, wrongStep, type Base, type Ctx, type Mode } from './common.ts';
 
 const TRAITS = {
-  star: ['Star chaser', 'Pays almost anything for a headline name, then shops for scraps.'],
-  bargain: ['Bargain hunter', 'Lets others overpay and spends big once purses run thin.'],
-  chemistry: ['Chemistry builder', 'Bids hardest on players who already belong together.'],
-  defence: ['Defence first', 'Wants passers, diggers and blockers before any hitter.'],
-  tactician: ['Tactician', 'Raises the price of whatever everyone else still needs.'],
+  star: ['Star chaser', 'Overpays for the best players.'],
+  bargain: ['Bargain hunter', 'Saves money for the late lots.'],
+  chemistry: ['Chemistry builder', 'Bids more for teammates.'],
+  defence: ['Defence first', 'Bids more for liberos and blockers.'],
+  tactician: ['Tactician', 'Bids more for scarce positions.'],
 } as const;
 type Trait = keyof typeof TRAITS;
 type Log = NonNullable<ActionResponse['log']>;
 interface Lot { playerId: string; high: number; highTeamId: string | null; passed: boolean; deadline: number; history: { teamId: string; amount: number }[] }
 export interface AuctionState extends Base { coachPool: string[]; budgets: Record<string, number>; traits: Record<string, Trait>; lots: string[]; idx: number; lot?: Lot; sold: AuctionView['sold']; unsold: string[] }
 
+const DEAL = 3; // coaches to choose from
+/** The defensive rival wants a coach who helps defence; the others take the biggest total help. */
+const pickCoach = (deal: Coach[], trait: Trait) => { const v = (c: Coach) => c.effects.reduce((a, e) => a + e.pct * (trait === 'defence' && ['block', 'receive', 'dig'].includes(e.skill) ? 2 : 1), 0); return [...deal].sort((a, b) => v(b) - v(a))[0]!; };
 const cfg = () => db.config.auction;
 const ids = (s: AuctionState) => [USER, ...s.rivals.map(r => r.id)];
 const lineupOf = (s: AuctionState, id: string) => id === USER ? s.lineup : s.rivals.find(r => r.id === id)!.lineup;
@@ -79,7 +82,7 @@ function advance(s: AuctionState, ctx: Ctx, log: Log) {
     for (;;) {
       const next = minNext(l), keen = worth.filter(w => w.id !== l.highTeamId && w.v >= next); if (!keen.length) break;
       const w = rng.pick(keen), room = w.v - l.high, [a, b, c] = cfg().increments as [number, number, number];
-      bid(l, w.id, l.high ? l.high + (room > 160 ? c : room > 60 ? b : a) : Math.max(next, Math.min(w.v, Math.floor(w.v * .4 / 10) * 10)), log);
+      bid(s, w.id, l.high ? l.high + (room > 160 ? c : room > 60 ? b : a) : Math.max(next, Math.min(w.v, Math.floor(w.v * .4 / 10) * 10)), log);
     }
     if (canUserBid(s)) { l.deadline = ctx.now + cfg().timerSeconds * 1000; return; }
     if (l.highTeamId) { sign(s, l.highTeamId, p, l.high); log.push({ teamId: l.highTeamId, kind: 'sold', amount: l.high, playerId: p.id }); }
@@ -87,10 +90,12 @@ function advance(s: AuctionState, ctx: Ctx, log: Log) {
     s.idx++; s.lot = undefined;
   }
 }
-function bid(l: Lot, teamId: string, amount: number, log: Log) { l.high = amount; l.highTeamId = teamId; l.history.push({ teamId, amount }); log.push({ teamId, kind: 'bid', amount, playerId: l.playerId }); }
+/** Same checks for everybody: a whole number, high enough, and never more than still fills the roster. */
+function bid(s: AuctionState, teamId: string, amount: number, log: Log) {
+  const l = s.lot!; need(Number.isInteger(amount), 'Bids are whole numbers'); need(amount >= minNext(l), `The next bid must be at least ${minNext(l)}`);
+  need(amount <= maxBid(s, teamId), `You may bid at most ${maxBid(s, teamId)} and still fill your roster`); l.high = amount; l.highTeamId = teamId; l.history.push({ teamId, amount }); log.push({ teamId, kind: 'bid', amount, playerId: l.playerId }); }
 function sign(s: AuctionState, id: string, p: Player, price: number) {
-  const l = addPlayer(lineupOf(s, id), p); if (id === USER) s.lineup = l; else s.rivals.find(r => r.id === id)!.lineup = l;
-  s.budgets[id]! -= price; s.sold.push({ playerId: p.id, teamId: id, price });
+  const r = s.rivals.find(x => x.id === id); signPlayer(r ?? s, r?.built ?? s.steps, p, price); s.budgets[id]! -= price; s.sold.push({ playerId: p.id, teamId: id, price });
 }
 /** No lots left to fight over: the user signs free agents first, then the rivals fill up. */
 function close(s: AuctionState, ctx: Ctx) {
@@ -98,38 +103,42 @@ function close(s: AuctionState, ctx: Ctx) {
   if (s.lineup.length < 7) { s.step = 'freeAgents'; return; }
   const rng = rngFor(s, ctx, 'fill');
   for (const r of s.rivals) while (r.lineup.length < 7) signFree(s, r.id, pickPlayer(s.unsold.map(getPlayer), r.lineup, ids(s).filter(x => x !== r.id).map(x => lineupOf(s, x)), r.coachId, rng));
-  s.rivals = s.rivals.map(r => finishTeam({ id: r.id, name: r.name, schoolId: r.schoolId, coachId: r.coachId!, lineup: r.lineup }, rng));
+  s.rivals = s.rivals.map(r => closeRival(r, rng));
   toLineup(s, ctx);
 }
-function signFree(s: AuctionState, id: string, p: Player) { sign(s, id, p, cfg().minBid); s.unsold = s.unsold.filter(x => x !== p.id); }
+function signFree(s: AuctionState, id: string, p: Player) {
+  need(s.unsold.includes(p.id), 'That player is not a free agent'); need(mayTake(s, id, p), 'You cannot sign that player: no open slot, or a rival would be left short');
+  sign(s, id, p, cfg().minBid); s.unsold = s.unsold.filter(x => x !== p.id); }
 
 export const auction: Mode<AuctionState> = {
   init(ctx) {
-    return { ...base('auction', 'coach'), coachPool: makeRng(ctx.seed + ':deal').shuffle(allCoaches()).slice(0, 3).map(c => c.id), budgets: { [USER]: cfg().budget }, traits: {}, lots: [], idx: 0, sold: [], unsold: [] };
+    return { ...base('auction', 'coach'), teamName: ctx.userName, coachPool: makeRng(ctx.seed + ':deal').shuffle(allCoaches()).slice(0, DEAL).map(c => c.id), budgets: { [USER]: cfg().budget }, traits: {}, lots: [], idx: 0, sold: [], unsold: [] };
   },
   act(s, a, ctx) {
     if (s.step === 'coach') {
       if (a.type !== 'coach') return wrongStep(s);
-      need(s.coachPool.includes(a.coachId), 'Choose one of the three coaches you were dealt'); signCoach(s, a.coachId); s.teamName = db.schools.get(s.schoolId!)!.name;
+      need(s.coachPool.includes(a.coachId), 'Choose one of the three coaches you were dealt'); signCoach(s, a.coachId);
       const rng = rngFor(s, ctx, 'rivals'), traits = rng.shuffle(Object.keys(TRAITS) as Trait[]);
-      s.rivals = rng.shuffle(allCoaches().filter(c => c.id !== s.coachId)).slice(0, cfg().rivals).map((c, i) => { const id = `r${i + 1}`; s.budgets[id] = cfg().budget; s.traits[id] = traits[i % traits.length]!; return { id, name: db.schools.get(c.schoolId)!.name, schoolId: c.schoolId, coachId: c.id, lineup: [] }; });
+      // each rival is dealt three free coaches and picks one, as the user was
+      for (let i = 0; i < cfg().rivals; i++) {
+        const id = `r${i + 1}`, used = [s.coachId, ...s.rivals.map(r => r.coachId)], trait = traits[i % traits.length]!, c = pickCoach(rng.shuffle(allCoaches().filter(x => !used.includes(x.id))).slice(0, DEAL), trait);
+        s.budgets[id] = cfg().budget; s.traits[id] = trait; s.rivals.push({ id, name: db.schools.get(c.schoolId)!.name, schoolId: c.schoolId, coachId: c.id, lineup: [], built: [{ kind: 'coach', id: c.id }] });
+      }
       s.lots = buildLots(cfg().rivals + 1, cfg().extraLots, rng); s.step = 'auction'; const log: Log = []; advance(s, ctx, log); return { log };
     }
     if (s.step === 'auction') {
       if (a.type !== 'bid' && a.type !== 'pass') return wrongStep(s);
       const l = s.lot!, log: Log = [], late = ctx.now > l.deadline + cfg().graceSeconds * 1000;
       if (a.type === 'bid' && !late) {
-        need(Number.isInteger(a.amount), 'Bids are whole numbers'); need(a.amount >= minNext(l), `The next bid must be at least ${minNext(l)}`);
-        need(a.amount <= maxBid(s, USER), `You may bid at most ${maxBid(s, USER)} and still fill your roster`); bid(l, USER, a.amount, log);
+        bid(s, USER, a.amount, log);
       } else { l.passed = true; log.push({ teamId: USER, kind: 'pass', playerId: l.playerId }); }
       advance(s, ctx, log); return { log };
     }
     if (s.step === 'freeAgents') {
       if (a.type !== 'sign') return wrongStep(s);
-      const p = getPlayer(a.playerId); need(s.unsold.includes(p.id), 'That player is not a free agent'); need(mayTake(s, USER, p), 'You cannot sign that player: no open slot, or a rival would be left short');
-      signFree(s, USER, p); if (s.lineup.length === 7) close(s, ctx); return { log: [{ teamId: USER, kind: 'sold', amount: cfg().minBid, playerId: p.id }] };
+      const p = getPlayer(a.playerId); signFree(s, USER, p); if (s.lineup.length === 7) close(s, ctx); return { log: [{ teamId: USER, kind: 'sold', amount: cfg().minBid, playerId: p.id }] };
     }
-    return sharedAct(s, a, ctx, { enter: (st, user, c) => createTournament('auction6', bySeed([user, ...st.rivals as TeamSetup[]]), USER, c.seed + ':cup') });
+    return sharedAct(s, a, ctx, { enter: (st, user, c) => createTournament('auction6', bySeed([user, ...st.rivals.map(asTeam)]), USER, c.seed + ':cup') });
   },
   view(s): AuctionView {
     const l = s.lot, upcoming = { S: 0, OH: 0, OPP: 0, MB: 0, LI: 0 }; for (const id of s.lots.slice(s.idx + 1)) upcoming[getPlayer(id).pos]++;

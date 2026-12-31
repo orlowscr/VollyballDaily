@@ -2,40 +2,33 @@
 export type Pos = 'S' | 'OH' | 'OPP' | 'MB' | 'LI';
 /** Six starters plus one substitute. A libero may only occupy SUB. */
 export type Slot = 'S' | 'OH1' | 'OH2' | 'OPP' | 'MB1' | 'MB2' | 'SUB';
-export type StatKey = 'pwr' | 'jmp' | 'sta' | 'tec' | 'spd' | 'srv';
-export type Stats = Record<StatKey, number>; // 0-100
+/** The six stats of the sheet, and the only ones in the game. gs = game sense. */
+export type StatKey = 'pwr' | 'jmp' | 'sta' | 'gs' | 'tec' | 'spd';
+export type Stats = Record<StatKey, number>; // 1-5, exactly as on the sheet
 export type Skill = 'attack' | 'quick' | 'set' | 'block' | 'receive' | 'dig' | 'serve' | 'stamina';
 export type PlanId = 'balanced' | 'aggressive' | 'wall' | 'fast' | 'serve' | 'reception' | 'power' | 'technical';
 
 export interface School {
-  id: string; name: string; short: string; motto: string; style: string;
-  colors: [string, string]; // primary, secondary (hex)
-  emblem: string; // one or two characters used in the drawn crest
+  id: string; name: string; short: string;
+  /** The same neutral pair for every school; the UI has no school colours. */
+  colors: [string, string];
   /** Too few players to enter as a school. Its players can still be drafted, bought and spun. */
   partial?: boolean;
 }
 export interface Player {
-  id: string; name: string; schoolId: string; number: number; year: 1 | 2 | 3; pos: Pos;
-  height: number; weight: number; stats: Stats;
-  /** Rating supplied by the roster file; used as the overall reference. */
+  id: string; name: string; schoolId: string; pos: Pos; stats: Stats;
+  /** Sum of the six stats, 6-30, as on the sheet. */
   total: number;
-  /** Game sense, 0-100, when the roster supplies it. Shares the reading and decision part of technique. */
-  sense?: number;
-  note?: string;
   custom?: boolean;
-  /** Fields the importer had to estimate because the roster lacked them. */
-  derived?: string[];
 }
-/** Managers and other non-players. They live in their own table and can never fill a slot. */
-export interface Staff { id: string; name: string; schoolId: string; role: string; note: string }
 
 /** all | members (characters who triggered a synergy) | a position | captain | ace */
 export type Scope = 'all' | 'members' | 'captain' | 'ace' | Pos;
 export interface Effect { skill: Skill; pct: number; scope: Scope }
 
 export interface Coach {
-  id: string; name: string; schoolId: string; philosophy: string;
-  /** Short label for what this coach is known for, when the coach came from a file. */
+  id: string; name: string; schoolId: string;
+  /** What this coach is known for, from the sheet. */
   specialty?: string;
   strengths: string[]; weaknesses: string[]; preferred: PlanId[];
   effects: Effect[];
@@ -61,8 +54,6 @@ export type Condition =
   | { type: 'coachSchool'; count: number }                // players from the coach's school
   | { type: 'coach'; id: string }
   | { type: 'stat'; stat: StatKey; pos?: Pos[]; atLeast: number; count: number }
-  | { type: 'height'; pos?: Pos[]; atLeast?: number; atMost?: number; count: number }
-  | { type: 'year'; year: 1 | 2 | 3; count: number }
   | { type: 'distinctSchools'; count: number }
   | { type: 'plan'; ids: PlanId[] };
 export interface Synergy {

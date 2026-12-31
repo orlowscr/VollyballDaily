@@ -6,7 +6,7 @@ try { process.loadEnvFile(); } catch { /* no .env file: defaults and real enviro
 const env = process.env, secret = env.SEED_SECRET ?? 'change-me', port = Number(env.PORT ?? 8787);
 if (secret === 'change-me') console.warn('\n*** WARNING: SEED_SECRET is not set. Put a long random value in .env before letting anyone else play. ***\n');
 const clock = createClock(env.GAME_TZ || 'America/New_York');
-const app = createApp({ dbPath: env.DB_PATH || './sixth-rotation.sqlite', clock, secret, cookieSecure: env.COOKIE_SECURE === '1', trustProxy: env.TRUST_PROXY === '1', origins: env.ALLOWED_ORIGINS?.split(',').filter(Boolean) });
+const app = createApp({ dbPath: env.DB_PATH || './sixth-rotation.sqlite', clock, secret, headshotDir: env.HEADSHOT_DIR || './headshots', cookieSecure: env.COOKIE_SECURE === '1', trustProxy: env.TRUST_PROXY === '1', origins: env.ALLOWED_ORIGINS?.split(',').filter(Boolean) });
 const server = http.createServer(app);
 server.listen(port, () => console.log(`Sixth Rotation on http://localhost:${port}  (game day ${clock.day()}, resets ${clock.nextReset()})`));
 

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadFromDisk } from '../shared/load-node.ts';
-import { db } from '../shared/db.ts';
+import { db, playSchools } from '../shared/db.ts';
 import { makeRng } from '../shared/rng.ts';
 import { autoSquad, schoolSquad } from '../shared/ai.ts';
 import { simulateMatch } from '../shared/engine.ts';
 import type { MatchResult, Player, Side, TeamSetup } from '../shared/types.ts';
 
 loadFromDisk();
-const P = [...db.players.values()], C = [...db.coaches.values()], S = [...db.schools.values()], rng = makeRng('engine');
+const P = [...db.players.values()], C = [...db.coaches.values()], S = playSchools(), rng = makeRng('engine');
 const squad = (id: string, i: number) => i % 3 ? autoSquad(id, rng.pick(S), rng.pick(C), P, rng, rng()) : schoolSquad(id, rng.pick(S).id, rng);
 const matches: MatchResult[] = Array.from({ length: 400 }, (_, i) => simulateMatch(squad('a', i), squad('b', i + 1), i % 2 ? 5 : 3, 'm' + i));
 const posOf = (m: MatchResult, s: Side) => new Map(m.teams[s].lineup.map(l => [l.player.id, l.player.pos]));
@@ -90,14 +90,14 @@ test('the same characters on both teams keep separate lines', () => {
   assert.ok(m.lines.some((l, i) => m.lines.some((k, j) => j > i && k.id === l.id && k.points !== l.points)));
 });
 test('custom players work at every position, even at the extremes', () => {
-  for (const pos of ['S', 'OH', 'OPP', 'MB', 'LI'] as const) for (const v of [0, 1, 50, 100]) {
-    const star: Player = { id: 'custom-1', name: 'My Hero', schoolId: 'cinder', number: 99, year: 1, pos, height: v ? 215 : 140, weight: v ? 130 : 35, total: v, custom: true, stats: { pwr: v, jmp: v, sta: v, tec: v, spd: v, srv: v } };
-    const m = simulateMatch(schoolSquad('a', 'cinder', makeRng('c'), star), schoolSquad('b', 'beacon', makeRng('d')), 3, pos + v);
+  for (const pos of ['S', 'OH', 'OPP', 'MB', 'LI'] as const) for (const v of [1, 3, 5]) {
+    const star: Player = { id: 'custom-1', name: 'My Hero', schoolId: 'karasuno', pos, total: 6 * v, custom: true, stats: { pwr: v, jmp: v, sta: v, gs: v, tec: v, spd: v } };
+    const m = simulateMatch(schoolSquad('a', 'karasuno', makeRng('c'), star), schoolSquad('b', 'nekoma', makeRng('d')), 3, pos + v);
     for (const l of m.lines) for (const [k, x] of Object.entries(l)) if (typeof x === 'number') assert.ok(Number.isFinite(x), k); assert.ok(m.lines.find(l => l.id === 'custom-1')!.receptions + m.lines.find(l => l.id === 'custom-1')!.digs + m.lines.find(l => l.id === 'custom-1')!.serves > 0);
   }
 });
 test('rallies are capped, even between two perfect defences', () => {
-  const t = squad('a', 1), wall = { ...t, lineup: t.lineup.map(l => ({ ...l, player: { ...l.player, stats: { pwr: 0, jmp: 0, sta: 100, tec: 100, spd: 100, srv: 0 } } })) };
+  const t = squad('a', 1), wall = { ...t, lineup: t.lineup.map(l => ({ ...l, player: { ...l.player, stats: { pwr: 1, jmp: 1, sta: 5, gs: 5, tec: 5, spd: 5 } } })) };
   let long = 0; for (let i = 0; i < 60; i++) { const m = simulateMatch(wall, { ...wall, id: 'b' }, 3, 'w' + i); long = Math.max(long, m.longestRally); for (const r of m.rallies) assert.ok(r.events.filter(e => e.t === 'attack').length <= 41); } assert.ok(long <= 41);
   for (const m of matches) assert.equal(m.longestRally, Math.max(...m.rallies.map(r => r.events.filter(e => e.t === 'attack').length || (r.events.some(e => e.t === 'receive' && e.r !== 'fail') ? 1 : 0))));
 });

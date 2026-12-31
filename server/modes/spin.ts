@@ -1,16 +1,16 @@
 /** Pure luck: a school reel, then that school's wheel, until seven players are signed. */
-import type { FieldSquad, SpinView } from '../../shared/api.ts';
+import type { BuildStep, FieldSquad, SpinView } from '../../shared/api.ts';
 import type { TeamSetup } from '../../shared/types.ts';
-import { db, playSchools } from '../../shared/db.ts';
-import { addPlayer, openSlot } from '../../shared/roster.ts';
+import { coachOf, db } from '../../shared/db.ts';
+import { openSlot, teamErrors } from '../../shared/roster.ts';
 import { makeRng, type Rng } from '../../shared/rng.ts';
 import { createTournament } from '../../shared/tournament.ts';
-import { allCoaches, allPlayers, base, bySeed, CLUBS, getPlayer, need, rngFor, scoutSquad, sharedAct, signCoach, squadView, toLineup, USER, wrongStep, type Base, type Mode } from './common.ts';
+import { decideSpin } from './bots.ts';
+import { allCoaches, allPlayers, asTeam, base, buildRival, getPlayer, need, rngFor, sharedAct, signCoach, signPlayer, squadView, toLineup, USER, wrongStep, type Base, type Ctx, type Mode } from './common.ts';
 
 type Item = { type: 'player' | 'coach'; id: string };
 export interface SpinState extends Base { round: number; schoolSpun?: string; lastSchool?: SpinView['lastSchool']; lastSpin?: SpinView['lastSpin']; submitted: boolean }
 
-const coachOf = (schoolId: string) => allCoaches().find(c => c.schoolId === schoolId); // tiny schools have none
 const wheelFor = (s: SpinState, schoolId: string): Item[] => [
   ...allPlayers().filter(p => p.schoolId === schoolId && openSlot(s.lineup, p.pos) && !s.lineup.some(l => l.player.id === p.id)).map((p): Item => ({ type: 'player', id: p.id })),
   ...(!s.coachId && coachOf(schoolId) ? [{ type: 'coach' as const, id: coachOf(schoolId)!.id }] : [])];
@@ -19,7 +19,7 @@ const wheelNow = (s: SpinState): Item[] => s.step === 'wheel' ? wheelFor(s, s.sc
 export const reel = (ids: string[], landed: string, rng: Rng, n = 14) => [...Array.from({ length: n - 1 }, () => rng.pick(ids)), landed];
 
 export const spin: Mode<SpinState> = {
-  init: ctx => ({ ...base('spin', 'school'), teamName: `Team ${ctx.userName}`, round: 1, submitted: false }),
+  init: ctx => ({ ...base('spin', 'school'), teamName: ctx.userName, round: 1, submitted: false }),
   act(s, a, ctx) {
     if (s.step === 'school') {
       if (a.type !== 'pull') return wrongStep(s);
@@ -29,7 +29,7 @@ export const spin: Mode<SpinState> = {
     if (s.step === 'wheel' || s.step === 'coachPull') {
       if (a.type !== 'spin') return wrongStep(s);
       const wheel = wheelNow(s), hit = rngFor(s, ctx, 'wheel').pick(wheel); s.lastSpin = { ...hit, wheel }; s.schoolSpun = undefined;
-      if (hit.type === 'coach') signCoach(s, hit.id); else s.lineup = addPlayer(s.lineup, getPlayer(hit.id));
+      if (hit.type === 'coach') signCoach(s, hit.id); else signPlayer(s, s.steps, getPlayer(hit.id));
       if (s.lineup.length < 7) { s.round++; s.step = 'school'; } else if (!s.coachId) { s.round++; s.step = 'coachPull'; } else toLineup(s, ctx);
       return;
     }
@@ -42,11 +42,13 @@ export const spin: Mode<SpinState> = {
   view: (s, ctx): SpinView => ({ kind: 'spin', ...squadView(s), round: s.round, schoolSpun: s.schoolSpun, wheel: wheelNow(s), lastSchool: s.lastSchool, lastSpin: s.lastSpin, field: ctx.field, submitted: s.submitted }),
 };
 
-/** Yesterday's best real squads first, then clearly labelled house squads: 8 seeds and 11 qualifiers. */
-export function buildField(entries: { runId: string; owner: string; placement: string; team: TeamSetup }[], seed: string): FieldSquad[] {
-  const rng = makeRng(seed), names = rng.shuffle(CLUBS), schools = playSchools().map(x => x.id);
-  const real = entries.slice(0, 19).map((e): FieldSquad => ({ teamId: `sq-${e.runId}`, seed: null, owner: e.owner, placement: e.placement, house: false, team: { ...e.team, id: `sq-${e.runId}`, owner: 'community', ownerName: e.owner } }));
-  const house = bySeed(Array.from({ length: 19 - real.length }, (_, i) => scoutSquad(`house-${i + 1}`, rng.pick(schools), rng, i + real.length < 8 ? 2 : 1.15, i + real.length < 8 ? .7 : .45, names[i])))
-    .map((t): FieldSquad => ({ teamId: t.id, seed: null, owner: 'House squad', placement: '', house: true, team: { ...t, ownerName: 'House squad' } }));
+export interface Entry { runId: string; owner: string; placement: string; team: TeamSetup; built?: BuildStep[] }
+const known = (e: Entry) => db.coaches.has(e.team.coachId) && e.team.lineup.every(l => db.players.has(l.player.id)) && !teamErrors(e.team).length;
+/** Yesterday's best real squads first, then computer squads spun on the same wheels, in random order: 8 seeds and 11 qualifiers. */
+export function buildField(entries: Entry[], seed: string): FieldSquad[] {
+  const real = entries.filter(known).slice(0, 19).map((e): FieldSquad => ({ teamId: `sq-${e.runId}`, seed: null, owner: e.owner, placement: e.placement, house: false, built: e.built, team: { ...e.team, id: `sq-${e.runId}`, owner: 'community', ownerName: e.owner } }));
+  const ctx: Ctx = { seed, now: 0, runId: 'field', userName: '', ranked: false, field: [] };
+  const rivals = makeRng(seed).shuffle([...db.schools.keys()]).slice(0, 19 - real.length).map(id => buildRival(spin, ctx, { id: `cpu-${id}`, schoolId: id }, decideSpin)), built = new Map(rivals.map(r => [r.id, r.built]));
+  const house = rivals.map(asTeam).map((t): FieldSquad => ({ teamId: t.id, seed: null, owner: 'Computer', placement: '', house: true, built: built.get(t.id), team: { ...t, ownerName: 'Computer' } }));
   return [...real, ...house].map((f, i) => ({ ...f, seed: i < 8 ? i + 1 : null }));
 }

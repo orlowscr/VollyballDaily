@@ -1,0 +1,133 @@
+name,school,position,weight,pwr,jmp,sta,gs,tec,spd,total
+Tobio Kageyama,Karasuno,S,66.3,4,4,5,5,5,4,27
+Kōrai Hoshiumi,Kamomedai,OH,61.7,3,5,5,4,5,4,26
+Atsumu Miya,Inarizaki,S,73.3,3,4,4,5,5,4,25
+Kōtarō Bokuto,Fukurōdani,OH,78.3,5,4,5,3,3,4,24
+Osamu Miya,Inarizaki,OPP,74.5,4,4,4,4,4,4,24
+Takeru Nakashima,Wakutani Minami,OH,65.8,4,4,5,3,4,4,24
+Tōru Oikawa,Aoba Johsai,S,72.2,5,3,4,4,5,3,24
+Hajime Iwaizumi,Aoba Johsai,OH,70.2,5,4,4,3,3,4,23
+Keiji Akaashi,Fukurōdani,S,70.7,3,4,4,4,4,4,23
+Kiyoomi Sakusa,Itachiyama,OH,72.4,3,4,3,4,5,4,23
+Ryōsei Kai,Inubushi Higashi,MB,82.4,5,4,5,3,3,3,23
+Sachirō Hirugami,Kamomedai,MB,80.8,4,3,4,4,4,4,23
+Tsukasa Iizuna,Itachiyama,S,69.5,4,3,4,4,4,4,23
+Wakatoshi Ushijima,Shiratorizawa,OPP,84.8,5,4,5,3,3,3,23
+Wakatsu Kiryū,Mujinazaka,OH,85.6,5,4,4,3,4,3,23
+Yū Nishinoya,Karasuno,LI,51.1,2,4,5,4,3,5,23
+Aikichi Suwa,Kamomedai,S,70.3,3,4,4,4,4,3,22
+Eita Semi,Shiratorizawa,S,70.5,4,4,4,3,3,4,22
+Haruki Komi,Fukurōdani,LI,60.5,3,4,5,3,3,4,22
+Hayato Yamagata,Shiratorizawa,LI,66.5,3,4,5,3,3,4,22
+Hitoshi Ginjima,Inarizaki,OH,72.7,4,4,4,3,3,4,22
+Izuru Nozawa,Kamomedai,OH,72.5,3,4,4,4,4,3,22
+Keiichirō Kanbayashi,Kamomedai,LI,64.5,3,4,4,4,3,4,22
+Tatsuki Washio,Fukurōdani,MB,80.5,4,3,4,4,4,3,22
+Akinori Konoha,Fukurōdani,OPP,65.9,2,4,3,4,4,4,21
+Aran Ojiro,Inarizaki,OH,80.2,5,4,4,3,3,2,21
+Daichi Sawamura,Karasuno,OPP,70.1,4,3,3,4,4,3,21
+Haruma Bishin,Mujinazaka,LI,68.3,3,4,4,3,3,4,21
+Itaru Shiramine,Sarukawa Tech,S,71.8,2,4,4,4,4,3,21
+Kazuki Maruyama,Tsubakihara,OH,67,3,4,3,4,4,3,21
+Kenji Futakuchi,Date Tech,OH,71.5,4,4,3,3,3,4,21
+Michinari Akagi,Inarizaki,LI,70.8,4,4,4,3,3,3,21
+Motoya Komori,Itachiyama,LI,66.8,3,3,4,4,4,3,21
+Reon Ōhira,Shiratorizawa,OH,82.4,5,3,3,4,4,2,21
+Subaru Hondo,Mujinazaka,OH,73.3,3,4,3,4,4,3,21
+Takanobu Aone,Date Tech,MB,88.2,5,3,3,3,3,4,21
+Takehito Sasaya,Date Tech,OPP,68.1,4,4,3,3,4,3,21
+Tsutomu Goshiki,Shiratorizawa,OH,69.5,3,4,4,3,4,3,21
+Yūji Terushima,Johzenji,OH,66.7,4,4,3,3,3,4,21
+Yūki Shiroishi,Wakutani Minami,OH,67.8,4,4,4,3,3,3,21
+Yūshi Maiko,Tsubakihara,OPP,65.3,4,3,4,4,3,3,21
+Akira Kunimi,Aoba Johsai,OPP,66.1,3,3,3,5,3,3,20
+Isumi Sakishima,Nohebi,S,61.8,3,3,4,3,4,3,20
+Kazuma Numai,Nohebi,OH,71.5,5,4,4,2,2,3,20
+Kazuteru Akiu,Wakutani Minami,LI,63.8,2,4,4,3,3,4,20
+Kazuyoshi Bessho,Kamomedai,MB,73.4,2,3,3,4,4,4,20
+Keishin Ukai,Karasuno,COACH,72.2,4,3,3,4,4,2,20
+Keisuke Unnan,Mujinazaka,MB,79.8,2,3,4,4,3,4,20
+Kenjirō Shirabu,Shiratorizawa,S,64.4,2,3,4,4,4,3,20
+Kenrō Fukatani,Sarukawa Tech,OH,67.8,4,4,4,2,2,4,20
+Michiru Usuri,Mujinazaka,S,70.5,2,3,3,4,4,4,20
+Morisuke Yaku,Nekoma,LI,60.2,1,3,4,4,4,4,20
+Naoharu Ezota,Mujinazaka,OPP,75.6,3,4,4,3,3,3,20
+Nozomu Mami,Mujinazaka,MB,84.2,4,3,4,2,3,4,20
+Rintarō Suna,Inarizaki,MB,73.2,2,4,4,3,3,4,20
+Sakae Echigo,Tsubakihara,S,71.5,3,4,4,4,3,2,20
+Shōhei Fukunaga,Nekoma,OH,68.3,3,3,3,4,4,3,20
+Suguru Daishō,Nohebi,OH,66.5,2,4,3,4,4,3,20
+Tamahiko Teshiro,Nekoma,S,59.2,2,3,3,4,4,4,20
+Tetsurō Kuroo,Nekoma,MB,75.3,3,2,3,4,4,4,20
+Tomokazu Wajima,Sarukawa Tech,LI,61.6,2,4,4,3,3,4,20
+Akifumi Kaikake,Tsubakihara,LI,62.5,3,4,4,3,2,3,19
+Asahi Azumane,Karasuno,OH,75.2,5,3,3,3,3,2,19
+Eikichi Chigaya,Shinzen,MB,78.5,3,2,4,3,4,3,19
+Iori Kanazawa,Sarukawa Tech,OH,72.3,4,4,4,3,2,2,19
+Issei Matsukawa,Aoba Johsai,MB,73.8,4,2,4,3,3,3,19
+Kaname Moniwa,Date Tech,S,67.5,2,3,3,4,4,3,19
+Kanji Koganegawa,Date Tech,S,80.2,5,4,4,1,1,4,19
+Katsumichi Higashiyama,Johzenji,OH,65.7,3,3,4,3,3,3,19
+Kei Tsukishima,Karasuno,MB,68.4,2,3,3,5,3,3,19
+Kentarō Kyōtani,Aoba Johsai,OPP,70.8,4,4,3,1,3,4,19
+Kiyoko Shimizu,Karasuno,MGR,52.4,1,4,4,3,2,5,19
+Motoki Teradomari,Tsubakihara,OH,80.7,5,3,4,3,2,2,19
+Naoyasu Kuguri,Nohebi,OH,68.2,3,4,2,4,4,2,19
+Nobuyuki Kai,Nekoma,OPP,68.9,3,2,3,4,4,3,19
+Shinji Watari,Aoba Johsai,LI,62.5,2,4,3,4,3,3,19
+Shunki Kawatabi,Wakutani Minami,OPP,63.8,2,4,3,3,3,4,19
+Sō Akama,Nohebi,LI,63.3,4,3,4,2,2,4,19
+Sō Inuoka,Nekoma,OPP,74.3,4,3,5,1,1,5,19
+Taichi Kawanishi,Shiratorizawa,MB,74,3,2,4,4,3,3,19
+Takahiro Hanamaki,Aoba Johsai,OH,72,4,3,3,4,3,2,19
+Takeharu Futamata,Johzenji,S,65.5,2,4,3,4,3,3,19
+Teppei Naruko,Wakutani Minami,MB,70.2,3,3,3,4,3,3,19
+Yamato Sarukui,Fukurōdani,OH,74.2,4,4,3,3,3,2,19
+Yasushi Kamasaki,Date Tech,MB,82.2,5,2,4,2,2,4,19
+Yoshiya Takachiho,Nohebi,OPP,63.2,4,3,3,4,3,2,19
+Yutaka Obara,Date Tech,OH,83.1,4,3,3,3,4,2,19
+Gao Hakuba,Kamomedai,OPP,100.4,4,3,3,3,2,3,18
+Hisahiko Wakura,Sarukawa Tech,MB,73.3,2,3,3,4,3,3,18
+Kai Akakura,Shiratorizawa,LI,59.5,2,4,3,4,3,2,18
+Kazumasa Hanayama,Wakutani Minami,S,68.5,4,2,3,3,3,3,18
+Kenma Kozume,Nekoma,S,58.3,1,2,2,5,5,3,18
+Nobuyoshi Īzaka,Johzenji,MB,76.5,3,2,4,3,3,3,18
+Ren Ōmimi,Inarizaki,MB,80.5,3,2,4,3,3,3,18
+Rintarō Numajiri,Johzenji,OPP,64.7,2,3,2,4,3,4,18
+Ryūnosuke Tanaka,Karasuno,OH,68.8,5,3,4,1,2,3,18
+Satori Tendō,Shiratorizawa,MB,71.1,2,3,2,4,4,3,18
+Shigeru Yahaba,Aoba Johsai,S,69,3,2,2,4,4,3,18
+Shinsuke Kita,Inarizaki,OH,67.5,2,2,4,4,3,3,18
+Shōyō Hinata,Karasuno,MB,51.9,1,5,5,1,1,5,18
+Sōji Yamashiro,Sarukawa Tech,OPP,69.5,3,3,3,3,4,2,18
+Taketora Yamamoto,Nekoma,OH,69.1,5,3,4,1,3,2,18
+Tarō Onagawa,Date Tech,OPP,61.5,2,3,3,4,4,2,18
+Tōgo Iwamuro,Tsubakihara,MB,71.8,3,4,3,3,3,2,18
+Yūtarō Kindaichi,Aoba Johsai,MB,74.3,3,3,4,2,3,3,18
+Akihiko Seguro,Nohebi,MB,75.3,4,3,3,2,2,3,17
+Aoi Himekawa,Tsubakihara,OH,61.5,2,2,2,4,4,3,17
+Heisuke Riseki,Inarizaki,OH,71.5,4,3,3,2,2,3,17
+Kaito Asamushi,Kakugawa,OH,68.5,4,3,3,2,2,3,17
+Kazuma Bobata,Johzenji,MB,71.8,2,3,2,3,3,4,17
+Kōji Hiroo,Nohebi,MB,70.8,2,2,3,4,3,3,17
+Kōsuke Sakunami,Date Tech,LI,59.5,1,4,3,2,3,4,17
+Lev Haiba,Nekoma,MB,79.7,3,3,4,2,1,4,17
+Taishi Minamida,Kakugawa,LI,56.1,2,4,3,3,2,3,17
+Tomonari Shiga,Sarukawa Tech,MB,80.2,4,2,3,3,3,2,17
+Yoshiki Towada,Ohgiminami,OH,75,4,3,3,2,2,3,17
+Arata Tsuchiyu,Johzenji,LI,58.3,2,3,2,4,2,3,16
+Chikara Ennoshita,Karasuno,OH,66.4,3,2,3,3,3,2,16
+Hayato Ikejiri,Tokonami,OH,67.5,3,2,3,3,3,2,16
+Hisashi Kinoshita,Karasuno,OH,65.5,3,2,3,2,2,4,16
+Jingo Fukiage,Date Tech,MB,73.3,3,2,3,4,2,2,16
+Kazuhito Narita,Karasuno,MB,70.2,2,2,2,4,3,3,16
+Kōshi Sugawara,Karasuno,S,63.5,2,2,2,4,4,2,16
+Noboru Akimiya,Ohgiminami,N/,62.3,2,3,2,3,3,3,16
+Wataru Onaga,Fukurōdani,MB,81.1,3,2,4,2,2,3,16
+Yoshitomo Atema,Tsubakihara,MB,70.5,2,3,2,3,2,4,16
+Yūdai Hyakuzawa,Kakugawa,OH,88.2,4,3,4,2,1,2,16
+Yūshō Sagae,Shiratorizawa,OH,63.1,3,3,2,2,3,3,16
+Yuzuru Komaki,Kakugawa,S,61.3,2,3,2,4,3,2,16
+Tadashi Yamaguchi,Karasuno,MB,63,2,3,2,3,2,3,15
+Tsuyoshi Matsushima,Wakutani Minami,MB,68.8,2,3,2,2,2,4,15
+Yūki Shibayama,Nekoma,LI,53.3,1,3,2,3,2,4,15
