@@ -3,7 +3,7 @@ import type { Action, ActionResponse, ModeId, RunView } from '../../../shared/ap
 import { ApiError, get, message, post } from '../api.ts';
 import { navigate } from '../router.tsx';
 import { MODE, useSession } from '../session.tsx';
-import { Dialog, Empty, Failure, Loading, Note } from '../ui.tsx';
+import { Dialog, Empty, Failure, Loading, Note, TeamText, You } from '../ui.tsx';
 import { Link } from '../router.tsx';
 
 export interface RunApi {
@@ -43,6 +43,7 @@ export default function Run({ id }: { id: string }) {
   const played = run.tournament && (run.status !== 'building' || ['tournament', 'qualifier', 'nationals', 'done'].includes(run.step));
   return <div className="run">
     <header className="run-head"><h1>{MODE[run.mode].name}</h1><p className="fine">{run.ranked ? 'Ranked run' : me?.guest ? 'Guest run, not ranked' : 'Extra run, not ranked'}{run.status !== 'done' && <button className="btn quiet" onClick={() => setLeaving(true)}>End run</button>}</p>
+      {run.view.teamName && <p className="run-you"><You /> <strong><TeamText n={run.view.teamName} /></strong></p>}
       <ol className="run-steps">{steps.map(([n], i) => <li key={n} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><span>{n}</span></li>)}</ol></header>
     {error && <div><Note error={error} /></div>}
     {run.step === 'lineup' ? <Lineup {...api} /> : played || run.status === 'done' ? <Tour {...api} /> : <Mode {...api} />}

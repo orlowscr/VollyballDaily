@@ -89,6 +89,7 @@ export type Action =
   | { type: 'swap'; slot: Slot }                    // lineup step: swap the substitute in
   | { type: 'lock'; captainId: string; aceId: string; plan: PlanId } // lineup step
   | { type: 'play'; plan?: PlanId }                 // next match, optionally with a new gameplan
+  | { type: 'skip'; to: 'playoffs' | 'end' }         // play every match up to the knockout rounds, or to the end
   | { type: 'submit' }                              // spin, done step: enter tomorrow's field
   | { type: 'abandon' };                            // ends the run; a ranked run stays used
 export interface ActionResponse { run: RunView; /** set by 'play' */ matchId?: string; /** auction: what just happened, in order, for animation */ log?: { teamId: string; kind: 'bid' | 'pass' | 'sold' | 'unsold'; amount?: number; playerId?: string }[] }

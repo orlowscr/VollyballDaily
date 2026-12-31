@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { db } from '../shared/db.ts';
+import { PLAYERS } from '../universes/blue-lock/rules.ts';
 
 const MAX = 5 * 1024 * 1024, EXT = ['.png', '.jpg', '.jpeg', '.webp'];
 /** "Kōrai Hoshiumi", "korai_hoshiumi" and "korai-hoshiumi" are all the same key. */
@@ -20,7 +21,7 @@ export function openHeadshots(dir: string, everyMs = 3000) {
   const root = path.resolve(dir); let shots = new Map<string, Shot>(), at = -Infinity;
   function scan() {
     if (performance.now() - at < everyMs) return shots; at = performance.now();
-    const names = new Map([...db.players.values()].flatMap(p => [[key(p.id), p.id], [key(p.name), p.id]] as const)), found = new Map<string, Shot>();
+    const names = new Map([...PLAYERS, ...db.players.values()].flatMap(p => [[key(p.id), p.id], [key(p.name), p.id]] as const)), found = new Map<string, Shot>();
     let files: fs.Dirent[] = []; try { files = fs.readdirSync(root, { withFileTypes: true }); } catch { /* no folder, no pictures */ }
     for (const f of files.sort((a, b) => a.name < b.name ? -1 : 1)) {
       const ext = path.extname(f.name).toLowerCase(), id = names.get(key(f.name.slice(0, f.name.length - ext.length))); if (!f.isFile() || !EXT.includes(ext) || !id || found.has(id)) continue; // isFile is false for links

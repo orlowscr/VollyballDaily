@@ -28,6 +28,7 @@ export interface Base {
 export interface Out<S extends Base = Base> {
   state: S; log?: ActionResponse['log'];
   match?: { id: string; stage: string; side: 0 | 1; result: MatchResult };
+  /** matches played by a skip, in order */ skipped?: NonNullable<Out['match']>[];
   /** side effects for the store */ custom?: Player; submit?: boolean;
 }
 export interface Mode<S extends Base> {
@@ -72,8 +73,15 @@ export function sharedAct<S extends Base>(s: S, a: Action, ctx: Ctx, h: Hooks<S>
     s.captainId = a.captainId; s.aceId = a.aceId; s.plan = a.plan; s.tournament = h.enter(s, t, ctx); s.step = h.step ?? 'tournament'; return;
   }
   if (s.tournament && !s.result && a.type === 'play') return play(s, a.plan, ctx, h);
+  if (s.tournament && !s.result && a.type === 'skip') {
+    need(a.to === 'playoffs' || a.to === 'end', 'Skip to where?'); need(a.to === 'end' || !inPlayoffs(s.tournament), 'The playoffs have already started');
+    const skipped: NonNullable<Out['match']>[] = []; while (!s.result && !(a.to === 'playoffs' && inPlayoffs(s.tournament))) skipped.push(play(s, undefined, ctx, h).match!);
+    return { skipped };
+  }
   wrongStep(s);
 }
+/** True from the first knockout round that leads to the title. */
+export const inPlayoffs = (t: Tournament) => t.format !== 'qualifier4' && t.stages[t.stageIdx]!.kind === 'knockout';
 function play<S extends Base>(s: S, plan: PlanId | undefined, ctx: Ctx, h: Hooks<S>): Omit<Out<S>, 'state'> {
   const t = s.tournament!;
   if (plan !== undefined) { need(db.plans.has(plan), 'Unknown gameplan'); s.plan = plan; t.teams.find(x => x.id === USER)!.plan = plan; }

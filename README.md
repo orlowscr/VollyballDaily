@@ -1,6 +1,6 @@
 # Sixth Rotation
 
-A volleyball team-building game with five modes, one shared match engine and an animated, point-by-point match viewer.
+A team-building game with two universes, Volleyball and Blue Lock. Each has the same five modes, its own match engine and an animated match viewer. Switch with the tabs at the top left.
 
 ## Run it
 
@@ -32,9 +32,21 @@ Open http://localhost:8787. Settings are optional: copy `.env.example` to `.env`
 
 In every mode your opponents build their teams by the same rules and limits, and each match page shows how.
 
+**Skip to playoffs** plays your qualifying matches for you, and **Sim playoffs** plays the rest. The bracket stays on the page during the playoffs and after the run. Your own team carries a "You" tag everywhere.
+
 Play as many runs as you like. With an account, the first run you **start** each day in each mode counts for the leaderboard. Guest runs are never ranked.
 
-## Players, stats, boosts and coaches
+## Blue Lock
+
+Five against five on a small pitch, without goalkeepers. The five modes work as in volleyball, without coaches, with a turn-based auction and a seven-club league in Create. **Friendly match** lets you build both teams yourself, with formation, tactic, name and jersey, and replay a match with the same seed.
+
+- Six attributes, 1 to 99: Shoot, Offense, Speed, Defense, Pass, Dribble. The overall is weighted by position.
+- Chemistry comes from clubs and from pairs such as Nagi and Reo, and it can be negative, as with Isagi and Kaiser.
+- The result comes from attributes, tactics, formation, chemistry and chance. The same seed gives the same match.
+- The viewer has play and pause, 1x to 8x, restart, skip and a timeline with the goals marked.
+- Players are in `universes/blue-lock/players.json`. Ratings marked as estimated are ours. A nationality that could not be confirmed says so.
+
+## Volleyball players, stats, boosts and coaches
 
 - Six stats, 1 to 5: PWR, JMP, STA, GS, TEC, SPD. The total is out of 30. Nothing else about a player affects a match.
 - **Team boosts** at 2, 3, 4 and 5 players from one school, and for six pairs of positions from one school.

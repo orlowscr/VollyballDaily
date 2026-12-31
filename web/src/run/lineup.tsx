@@ -7,7 +7,7 @@ import { lineupErrors } from '../../../shared/roster.ts';
 import { prepareTeam, teamStrength } from '../../../shared/synergy.ts';
 import type { RunApi } from '../pages/run.tsx';
 import { ActBar, Built, BUILT_HOW, Court, Frame } from '../modes/shared.tsx';
-import { ActiveList, pct, POS, Ratings, school, Section, SKILL, SquadLine, teamName, outOf5 } from '../ui.tsx';
+import { ActiveList, pct, POS, Ratings, school, Section, SKILL, SquadLine, teamName, outOf5, TeamText } from '../ui.tsx';
 
 export const setupOf = (v: SquadView, captainId: string, aceId: string, plan: PlanId): TeamSetup => {
   const s = v.schoolId ?? v.lineup[0]!.player.schoolId;
@@ -39,7 +39,7 @@ export default function Lineup({ run, act, busy }: RunApi) {
       <PlanPicker value={plan} onChange={setPlan} preferred={coach?.preferred} fitOf={fits ? p => fits.get(p)! : undefined} /></div>
     <Court lineup={v.lineup} captainId={captain} aceId={ace} />
     {swaps.length > 0 && <div className="row swap"><span className="muted">Start {sub!.player.name} instead of</span>{swaps.map(l => <button key={l.slot} className="btn" disabled={busy} onClick={() => act({ type: 'swap', slot: l.slot })}>{l.player.name}</button>)}</div>}
-    {report && <div className="split"><Section title="Team rating" aside={<span><b className="total">{outOf5(report.overall)}</b> <small>out of 5</small></span>}><Ratings report={report} you />{coach && <p className="fine near">Coach {coach.name}, {teamName(coach)}. {coach.passive.description}</p>}</Section>
+    {report && <div className="split"><Section title="Team rating" aside={<span><b className="total">{outOf5(report.overall)}</b> <small>out of 5</small></span>}><Ratings report={report} you />{coach && <p className="fine near">Coach {coach.name}, <TeamText n={teamName(coach)} />. {coach.passive.description}</p>}</Section>
       <Section title="Active boosts"><ActiveList list={report.synergies} names={name} /></Section></div>}
     {report && <details className="fold"><summary>All bonuses</summary><Bonuses lines={report.bonuses} /></details>}
     {rivals.length > 0 && <details className="fold"><summary>Opponents ({rivals.length})</summary><p className="fine">{BUILT_HOW[run.mode]}</p>{rivals.map(r => <SquadLine key={r.id} t={r} aside={<small>{r.by && `${r.by}, `}{strength(r)}</small>}><Built t={r} built={r.built} mode={run.mode} bare /></SquadLine>)}</details>}

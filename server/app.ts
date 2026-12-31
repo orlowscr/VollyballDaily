@@ -13,6 +13,7 @@ import { GameError, type Base, type Ctx } from './modes/common.ts';
 import { initRun, reduce, runView } from './modes/index.ts';
 import { buildField } from './modes/spin.ts';
 import { openHeadshots } from './headshots.ts';
+import { BLUE_LOCK, openUniverse } from './universe.ts';
 import { newId, openStore, type Run, type User } from './store.ts';
 
 export interface AppOptions {
@@ -47,6 +48,8 @@ export function createApp(o: AppOptions) {
   const catalogJson = Buffer.from(JSON.stringify(db.catalog)), catalogGz = gzipSync(catalogJson), catalogTag = `"${createHash('sha256').update(catalogJson).digest('hex').slice(0, 20)}"`;
 
   const secretSeed = (label: string) => createHmac('sha256', o.secret).update(label).digest('hex');
+  /** Every other universe by its id. Volleyball keeps the plain /api addresses. */
+  const universes = new Map([BLUE_LOCK].map(u => [u.id, openUniverse(u, store, clock, secretSeed, fail)]));
   /** One field per day for everybody: built once from yesterday's submissions, then only read. */
   function field(day: string) {
     const hit = store.savedField(day); if (hit) return hit;
@@ -131,11 +134,17 @@ export function createApp(o: AppOptions) {
     if (req.method === 'POST') {
       if (!sameOrigin(req)) fail(403, 'Cross-origin request refused');
       if (p[0] === 'auth' && p.length === 2 && ['guest', 'signup', 'login', 'logout'].includes(p[1]!)) return auth(p[1]!, req, res, u);
+      if (p[0] === 'u') {
+        const un = universes.get(p[1]!) ?? fail(404, 'Not found'); if (p[2] !== 'runs' || !(p.length === 3 || (p.length === 5 && p[4] === 'action'))) fail(404, 'Not found');
+        const who = signedIn(); actionLimit(who.id); if (p.length === 3) return un.start(who, (await readBody(req)).mode);
+        const rev = un.revOf(p[3]!), body = await readBody(req); if (typeof body.type !== 'string') fail(400, 'Unknown action'); return un.act(who, p[3]!, body, rev);
+      }
       if (p[0] !== 'runs' || !(p.length === 1 || (p.length === 3 && p[2] === 'action'))) fail(404, 'Not found');
       const who = signedIn(); actionLimit(who.id);
       if (p.length === 1) { const { mode } = await readBody(req); return MODES.includes(mode as ModeId) ? startRun(who, mode as ModeId) : fail(400, 'Unknown mode'); }
       const rev = store.revOf(p[1]!), body = await readBody(req); if (typeof body.type !== 'string') fail(400, 'Unknown action'); return act(who, p[1]!, body, rev);
     }
+    if (req.method === 'GET' && p[0] === 'u') return (universes.get(p[1]!) ?? fail(404, 'Not found')).get(p.slice(2), url, u, signedIn);
     if (p.length === 1) switch (route) {
       case 'GET home': return home(signedIn());
       case 'GET me': return me(signedIn());

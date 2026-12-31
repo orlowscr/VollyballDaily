@@ -5,7 +5,7 @@ import type { LineupPlayer, Player, Pos, Slot, StatKey, TeamSetup } from '../../
 import { db } from '../../../shared/db.ts';
 import { activeSynergies } from '../../../shared/synergy.ts';
 import { openSlot, POSITIONS, slotPos, SLOTS } from '../../../shared/roster.ts';
-import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, reducedMotion, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot } from '../ui.tsx';
+import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, reducedMotion, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot, TeamText } from '../ui.tsx';
 
 /** The one thing to do now, and your team beside it (below it on a phone). */
 export const Frame = ({ title, help, children, side, wide, above }: { title: ReactNode; help?: ReactNode; children: ReactNode; side?: ReactNode; wide?: boolean; above?: ReactNode }) =>
@@ -48,7 +48,7 @@ const COURT: Slot[] = ['OPP', 'MB1', 'OH1', 'OH2', 'MB2', 'S', 'SUB'];
 export function Court({ lineup, active, captainId, aceId }: { lineup: LineupPlayer[]; active?: string; captainId?: string; aceId?: string }) {
   const [open, setOpen] = useState<Player | null>(null);
   return <div className="team-court">{COURT.map(s => { const l = lineup.find(x => x.slot === s), role = s === 'SUB' ? 'Sub' : slotPos(s)!, p = l?.player, marks = p ? [s === 'SUB' && p.pos, p.id === captainId && 'captain', p.id === aceId && 'ace'].filter(Boolean).join(', ') : '';
-    return p ? <button key={s} type="button" className={'cell cell-' + s} onClick={() => setOpen(p)}><Headshot player={p} size={44} /><span className="label">{role}{marks && <i>, {marks}</i>}</span><strong>{p.name}</strong><small>{school(p.schoolId)?.short ?? teamName(p)}</small></button>
+    return p ? <button key={s} type="button" className={'cell cell-' + s} onClick={() => setOpen(p)}><Headshot player={p} size={44} /><span className="label">{role}{marks && <i>, {marks}</i>}</span><strong>{p.name}</strong><small><TeamText n={school(p.schoolId)?.short ?? teamName(p)} /></small></button>
       : <div key={s} className={`cell cell-${s}${active === s ? ' now' : ''}`}><span className="label">{role}</span><span className="muted">{active === s ? 'Choosing' : 'Empty'}</span></div>; })}
     {open && <PlayerDialog player={open} teammates={teammatesIn(open, lineup.map(l => l.player))} onClose={() => setOpen(null)} />}</div>;
 }
@@ -62,7 +62,7 @@ export function Boosts({ v }: { v: SquadView }) {
 export function CoachChoice({ ids, busy, onPick }: { ids: string[]; busy: boolean; onPick: (id: string) => void }) {
   const [sel, setSel] = useState<string | null>(null), c = sel ? db.coaches.get(sel) : undefined;
   return <><div className="cards">{ids.map(id => { const x = db.coaches.get(id); return x && <button key={id} type="button" className={'choice-card' + (sel === id ? ' on' : '')} aria-pressed={sel === id} onClick={() => setSel(id)}><CoachName coach={x} /><span>{x.passive.description}</span><small>{effectsText(x.effects)}</small></button>; })}</div>
-    <ActBar action={<button className="btn primary" disabled={busy || !c} onClick={() => c && onPick(c.id)}>{c ? `Hire ${c.name}` : 'Hire coach'}</button>}>{c ? <span className="muted">{teamName(c)}</span> : <span className="muted">Choose a coach</span>}</ActBar></>;
+    <ActBar action={<button className="btn primary" disabled={busy || !c} onClick={() => c && onPick(c.id)}>{c ? `Hire ${c.name}` : 'Hire coach'}</button>}>{c ? <span className="muted"><TeamText n={teamName(c)} /></span> : <span className="muted">Choose a coach</span>}</ActBar></>;
 }
 
 type Sort = 'total' | 'gain' | 'name' | 'team' | StatKey;
@@ -82,7 +82,7 @@ export function PlayerTable({ players, lineup, coachId, blocked, onOpen }: { pla
       <label>Sort by<select value={sort} onChange={e => { setSort(e.target.value as Sort); setAsc(false); }}><option value="total">Total</option><option value="gain">New boosts</option>{STATS.map(k => <option key={k} value={k}>{STAT[k]}</option>)}<option value="name">Name</option><option value="team">Team</option></select></label></div>
     {rows.length ? <table className="ptable"><thead><tr>{head('name', 'Player', 'opt')}{head('team', 'Team', 'opt')}{STATS.map(k => head(k, k.toUpperCase()))}{head('total', 'Total')}<th scope="col" className="opt">Boost</th></tr></thead>
       <tbody>{rows.slice(0, n).map(p => { const why = blocked?.get(p.id), b = line.get(p.id)!.text; return <tr key={p.id} className={why ? 'blocked' : ''}>
-        <th scope="row"><button type="button" onClick={() => onOpen(p)}><span className="pname"><strong>{p.name}</strong><small>{p.pos}<span className="only-small">, {teamName(p)}</span></small></span></button></th><td className="opt">{teamName(p)}</td>
+        <th scope="row"><button type="button" onClick={() => onOpen(p)}><span className="pname"><strong>{p.name}</strong><small>{p.pos}<span className="only-small">, <TeamText n={teamName(p)} /></span></small></span></button></th><td className="opt"><TeamText n={teamName(p)} /></td>
         {STATS.map(k => <td key={k} className={`num opt s${p.stats[k]}`}>{p.stats[k]}</td>)}<td className="num total-cell">{p.total}</td>
         <td className="extra"><span className="only-small"><StatRow stats={p.stats} /></span>{why ? <span className="fine">{why}</span> : b && <span className="fine">{b}</span>}</td></tr>; })}</tbody></table>
       : <Empty>No player matches.</Empty>}
@@ -96,7 +96,7 @@ export function Built({ t, built, mode, bare }: { t: Pick<TeamSetup, 'lineup'> &
   const steps = built ?? [], picks = steps.filter(b => b.kind === 'player'), stats = steps.filter(b => b.kind === 'stat'), coach = t.coachId ? db.coaches.get(t.coachId) : undefined;
   const how = (id: string) => { const i = picks.findIndex(b => b.id === id), b = picks[i]; return !b ? '' : mode === 'create' ? 'Rebuilt' : b.price !== undefined ? nf(b.price) : WHEN[mode] ? `${WHEN[mode]} ${(mode === 'spin' ? steps : picks).indexOf(b) + 1}` : ''; };
   const order = [...t.lineup].sort((a, b) => { const i = (x: LineupPlayer) => { const k = picks.findIndex(p => p.id === x.player.id); return k < 0 ? 99 : k; }; return i(a) - i(b); });
-  return <>{stats.length > 0 && <><h3>{t.lineup.find(l => l.player.id === picks[0]?.id)?.player.name} was rebuilt from</h3><ul className="rows took">{stats.map((b, i) => { const from = db.players.get(b.id); return <li key={i}><span className="label">{b.stat?.toUpperCase()}</span><b>{b.value}</b><span>{from ? <>{from.name}<small>, {teamName(from)}</small></> : 'Unknown'}</span></li>; })}</ul></>}
+  return <>{stats.length > 0 && <><h3>{t.lineup.find(l => l.player.id === picks[0]?.id)?.player.name} was rebuilt from</h3><ul className="rows took">{stats.map((b, i) => { const from = db.players.get(b.id); return <li key={i}><span className="label">{b.stat?.toUpperCase()}</span><b>{b.value}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : 'Unknown'}</span></li>; })}</ul></>}
     {!bare && <ul className="rows built">{order.map(l => <li key={l.player.id}><span className="label">{l.slot === 'SUB' ? 'Sub' : l.slot.replace(/\d/, '')}</span><PlayerName player={l.player} sub={[l.player.id === t.captainId && 'captain', l.player.id === t.aceId && 'ace'].filter(Boolean).join(', ')} /><span className="muted">{how(l.player.id)}</span><b>{l.player.total}</b></li>)}
       {coach && <li><span className="label">Coach</span><CoachName coach={coach} />{mode === 'spin' && steps.some(b => b.kind === 'coach') && <span className="muted">Spin {steps.findIndex(b => b.kind === 'coach') + 1}</span>}</li>}</ul>}</>;
 }

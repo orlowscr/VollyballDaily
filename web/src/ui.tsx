@@ -4,7 +4,8 @@ import type { ActiveSynergy, Coach, Condition, Effect, Player, Pos, Skill, StatK
 import { db } from '../../shared/db.ts';
 import { avatar } from './avatar.ts';
 import { message } from './api.ts';
-import { Link } from './router.tsx';
+import { TEAM_COLOR } from './team-colors.ts';
+import { Link, universe } from './router.tsx';
 
 /* ---------- words ---------- */
 export const POS: Record<Pos, string> = { S: 'Setter', OH: 'Outside hitter', OPP: 'Opposite', MB: 'Middle blocker', LI: 'Libero' };
@@ -26,6 +27,14 @@ export const outOf5 = (rating: number) => (Math.max(0, Math.min(100, rating)) / 
 export const school = (id?: string) => id ? db.schools.get(id) : undefined;
 /** Full school name of a player. */
 export const teamName = (p: Pick<Player, 'schoolId'>) => school(p.schoolId)?.name ?? 'No team yet';
+const others = new Map<string, string>();
+/** Names and colours of the teams outside volleyball. */
+export const setTeamColors = (list: (readonly [string, string])[]) => { for (const [n, c] of list) others.set(n, c); };
+const colorOf = (label: string) => { if (universe() !== 'volleyball') return others.get(label) ?? others.get(label.replace(/ \d+$/, '')); const n = label.replace(/ \d+$/, ''); for (const s of db.schools.values()) if (s.name === n || s.short === n) return TEAM_COLOR[s.id]; return undefined; };
+/** A team's name in the team's colour. Any other name is left as it is. */
+export const TeamText = ({ n }: { n?: string }) => { const color = n ? colorOf(n) : undefined; return color ? <span style={{ color }}>{n}</span> : <>{n}</>; };
+/** Marks what is yours, the same way on every screen. */
+export const You = () => <span className="you-tag">You</span>;
 export const coachOf = (schoolId: string) => [...db.coaches.values()].find(c => c.schoolId === schoolId);
 /** The members of `list` who come from the same school as `p`. */
 export const teammatesIn = (p: Player, list: Player[]) => list.filter(x => x.id !== p.id && x.schoolId === p.schoolId);
@@ -54,14 +63,14 @@ function condition(c: Condition): string {
 }
 
 /* ---------- page furniture ---------- */
-export function Page({ title, intro, actions, children, wide }: { title: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
+export function Page({ title, heading, intro, actions, children, wide }: { title: string; /** the visible title when it is more than text */ heading?: ReactNode; intro?: ReactNode; actions?: ReactNode; children: ReactNode; wide?: boolean }) {
   useEffect(() => { document.title = `${title}, Sixth Rotation`; }, [title]);
   return <div className={wide ? 'page wide' : 'page'}>
-    <header className="page-head"><div><h1 tabIndex={-1}>{title}</h1>{intro && <p className="lead">{intro}</p>}</div>{actions && <div className="row">{actions}</div>}</header>
+    <header className="page-head"><div><h1 tabIndex={-1}>{heading ?? title}</h1>{intro && <p className="lead">{intro}</p>}</div>{actions && <div className="row">{actions}</div>}</header>
     {children}
   </div>;
 }
-export function Section({ title, aside, children, className = '' }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Section({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
   const id = useId();
   return <section className={`sec ${className}`} aria-labelledby={title ? id : undefined}>{title && <div className="sec-head"><h2 id={id}>{title}</h2>{aside}</div>}{children}</section>;
 }
@@ -73,14 +82,14 @@ export const Failure = ({ error, retry, what }: { error: unknown; retry?: () => 
 export const Note = ({ error }: { error: string | null }) => error ? <p className="note-error" role="alert">{error}</p> : null;
 export const BackLink = ({ to, children }: { to: string; children: ReactNode }) => <Link className="back" to={to}>{children}</Link>;
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { wide?: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
   useEffect(() => {
     const d = ref.current!, back = document.activeElement as HTMLElement | null;
     if (!d.open) d.showModal();
     return () => { d.close(); back?.focus?.({ preventScroll: true }); };
   }, []);
-  return <dialog ref={ref} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
+  return <dialog ref={ref} className={wide ? 'wide' : undefined} aria-labelledby={id} onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
     <div className="dialog-in"><header><h2 id={id}>{title}</h2><button className="btn quiet" onClick={onClose}>Close</button></header>{children}</div>
   </dialog>;
 }
@@ -114,13 +123,14 @@ export const setHeadshots = (m: unknown) => { heads.clear(); if (m && typeof m =
 export const initials = (name: string) => { const w = name.trim().split(/\s+/).filter(Boolean); return ((w[0]?.[0] ?? '') + (w.length > 1 ? w.at(-1)![0] : '')).toUpperCase(); };
 /** A fixed square with initials, for accounts. */
 export const Initials = ({ name, size = 40 }: { name: string; size?: number }) => <span className="face" aria-hidden="true" style={{ width: size, height: size, fontSize: Math.max(13, Math.round(size * .34)) }}>{initials(name)}</span>;
-const Avatar = memo(({ name, schoolId, size }: { name: string; schoolId: string; size: number }) => <svg className="face avatar" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
-  {avatar(name, Math.max(0, [...db.schools.keys()].indexOf(schoolId))).shapes.map((s, i) => <path key={i} d={s.d} fill={s.fill ?? 'none'} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" strokeLinejoin="round" />)}
+const Avatar = memo(({ name, shirt, size }: { name: string; shirt: number; size: number }) => <svg className="face avatar" viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+  {avatar(name, shirt).shapes.map((s, i) => <path key={i} d={s.d} fill={s.fill ?? 'none'} stroke={s.stroke} strokeWidth={s.w} strokeLinecap="round" strokeLinejoin="round" />)}
 </svg>);
+export const Headshot = ({ player: p, size }: { player: Pick<Player, 'id' | 'name' | 'schoolId'>; size?: number }) => <Face id={p.id} name={p.name} shirt={Math.max(0, [...db.schools.keys()].indexOf(p.schoolId))} size={size} />;
 /** The player's own picture when the user supplied one, otherwise his avatar in the same square. */
-export function Headshot({ player: p, size = 40 }: { player: Pick<Player, 'id' | 'name' | 'schoolId'>; size?: number }) {
-  const url = heads.get(p.id), [failed, setFailed] = useState<string>();
-  return url && url !== failed ? <img className="face" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" onError={() => setFailed(url)} /> : <Avatar name={p.name} schoolId={p.schoolId} size={size} />;
+export function Face({ id, name, shirt, size = 40 }: { id: string; name: string; shirt: number; size?: number }) {
+  const url = heads.get(id), [failed, setFailed] = useState<string>();
+  return url && url !== failed ? <img className="face" src={url} alt="" width={size} height={size} style={{ width: size, height: size }} loading="lazy" decoding="async" onError={() => setFailed(url)} /> : <Avatar name={name} shirt={shirt} size={size} />;
 }
 
 /* ---------- players ---------- */
@@ -132,7 +142,7 @@ export function StatRow({ stats, labels = true, big }: { stats: Stats; labels?: 
 }
 /** Name with position code and team under it. */
 export const PlayerName = ({ player: p, sub }: { player: Player; sub?: ReactNode }) =>
-  <span className="pname"><strong>{p.name}</strong><small>{p.pos}, {teamName(p)}{sub && <>, {sub}</>}</small></span>;
+  <span className="pname"><strong>{p.name}</strong><small>{p.pos}, <TeamText n={teamName(p)} />{sub && <>, {sub}</>}</small></span>;
 const names = (list: Player[]) => list.map(x => x.name).join(', ');
 
 export interface PlayerCardProps {
@@ -147,7 +157,7 @@ export function PlayerCard({ player: p, selected, onSelect, action, disabled, no
   return <article className={`pcard${selected ? ' on' : ''}${disabled ? ' off' : ''}`}>
     {onSelect ? <button type="button" className="pcard-main" aria-pressed={!!selected} disabled={disabled} onClick={() => onSelect(p)}>{face}</button> : <div className="pcard-main">{face}</div>}
     {(selected || note || (open && action)) && <div className="pcard-more">
-      {selected && <dl className="facts"><div><dt>Position</dt><dd>{POS[p.pos]}</dd></div><div><dt>Team</dt><dd>{teamName(p)}</dd></div>
+      {selected && <dl className="facts"><div><dt>Position</dt><dd>{POS[p.pos]}</dd></div><div><dt>Team</dt><dd><TeamText n={teamName(p)} /></dd></div>
         {coach && <div><dt>Coach</dt><dd>{coach.name}</dd></div>}
         {teammates && <div><dt>With you</dt><dd>{teammates.length ? names(teammates) : 'No teammates yet'}</dd></div>}</dl>}
       {note && <p className="fine">{note}</p>}
@@ -167,7 +177,7 @@ export function PlayerDialog({ player: p, onClose, teammates, children }: { play
   const boosts = db.synergies.filter(s => s.conditions.some(c => c.type === 'players' && c.ids.includes(p.id)));
   return <Dialog title={p.name} onClose={onClose}>
     <div className="bio"><Headshot player={p} size={112} /><dl className="facts">
-      <div><dt>Team</dt><dd>{teamName(p)}</dd></div>
+      <div><dt>Team</dt><dd><TeamText n={teamName(p)} /></dd></div>
       <div><dt>Position</dt><dd>{POS[p.pos]}</dd></div>
       <div><dt>Total</dt><dd>{p.total} of 30</dd></div></dl></div>
     <div><p className="label">Stats, out of 5</p><StatRow stats={p.stats} big /></div>
@@ -188,20 +198,20 @@ export const CoachFacts = ({ coach: c }: { coach: Coach }) => <dl className="fac
   <div><dt>Passive</dt><dd>{c.passive.description}</dd></div>
   <div><dt>Prefers</dt><dd>{c.preferred.map(p => db.plans.get(p)?.name ?? p).join(', ')}</dd></div>
 </dl>;
-export const CoachName = ({ coach: c }: { coach: Coach }) => <span className="pname"><strong>{c.name}</strong><small>{teamName(c)}{c.specialty && `, ${c.specialty.toLowerCase()}`}</small></span>;
+export const CoachName = ({ coach: c }: { coach: Coach }) => <span className="pname"><strong>{c.name}</strong><small><TeamText n={teamName(c)} />{c.specialty && `, ${c.specialty.toLowerCase()}`}</small></span>;
 export const SynergyRow = ({ s, state }: { s: Synergy; state?: ReactNode }) =>
-  <li className="item"><div className="grow"><strong>{s.name}</strong><p className="fine">{s.conditions.map(conditionText).join('; ')}</p></div>{state}<p className="fine boost">{effectsText(s.effects)}</p></li>;
+  <li className="item"><div className="grow"><strong><TeamText n={s.name} /></strong><p className="fine">{s.conditions.map(conditionText).join('; ')}</p></div>{state}<p className="fine boost">{effectsText(s.effects)}</p></li>;
 /** The levels of one boost (2, 3, 4 players...) on a single row. Null when the levels do not differ only in size. */
 export function LevelRow({ levels }: { levels: Synergy[] }) {
   const flat = levels.every(s => s.effects.every(e => e.pct === s.effects[0]!.pct && e.scope === 'all') && 'count' in s.conditions[0]!);
   if (!flat) return <>{levels.map(s => <SynergyRow key={s.id} s={s} />)}</>;
   const size = (s: Synergy) => (s.conditions[0] as { count: number }).count, list = [...levels].sort((a, b) => size(a) - size(b)), first = list[0]!;
-  return <li className="item"><div className="grow"><strong>{first.name.replace(/ \d+$/, '')}</strong><p className="fine">{first.effects.map((e, i) => i ? SKILL[e.skill].toLowerCase() : SKILL[e.skill]).join(', ')}</p></div>
+  return <li className="item"><div className="grow"><strong><TeamText n={first.name.replace(/ \d+$/, '')} /></strong><p className="fine">{first.effects.map((e, i) => i ? SKILL[e.skill].toLowerCase() : SKILL[e.skill]).join(', ')}</p></div>
     <dl className="levels">{list.map(s => <div key={s.id}><dt>{size(s)} players</dt><dd>{pct(s.effects[0]!.pct)}</dd></div>)}</dl></li>;
 }
 export function ActiveList({ list, names: name }: { list: ActiveSynergy[]; names?: (id: string) => string }) {
   if (!list.length) return <p className="muted">No boost yet.</p>;
-  return <ul className="rows">{list.map(s => <li className="item" key={s.id}><div className="grow"><strong>{s.name}</strong>{name && s.memberIds.length > 0 && s.memberIds.length < 7 && <small>{s.memberIds.map(name).join(', ')}</small>}</div><span className="fine boost">{effectsText(s.effects)}</span></li>)}</ul>;
+  return <ul className="rows">{list.map(s => <li className="item" key={s.id}><div className="grow"><strong><TeamText n={s.name} /></strong>{name && s.memberIds.length > 0 && s.memberIds.length < 7 && <small>{s.memberIds.map(name).join(', ')}</small>}</div><span className="fine boost">{effectsText(s.effects)}</span></li>)}</ul>;
 }
 export const Bar = ({ value, max = 100, you }: { value: number; max?: number; you?: boolean }) => <span className={you ? 'bar you' : 'bar'} aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, value / max * 100))}%` }} /></span>;
 /** Team ratings out of 5; `other` adds the opponent's number beside each. */

@@ -12,9 +12,14 @@
 | AI squads | `shared/ai.ts` | `pickPlayer`, `fitValue`, `finishTeam`, `autoSquad`, `schoolSquad` |
 | Modes | `server/modes/<mode>.ts` | Reducers: state + action -> state. No SQL, no HTTP |
 | Opponents | `server/modes/bots.ts` | Decide from the API view only; `buildRival` plays the mode's own steps |
+| Universes | `universes/<id>/` | Data, rules, engine, modes and commentary of one universe. Pure: no SQL, HTTP or DOM |
+| Universe server | `server/universe.ts` | Runs any universe's modes under `/api/u/<id>`; stores them in `u_runs` and `u_matches` |
+| Universe pages | `web/src/<id>/` | Loaded only when opened. The address prefix `/<id>` picks the universe (`web/src/router.tsx`) |
 | Persistence | `server/store.ts`, `server/migrations/*.sql` | All SQL |
 | Web | `web/` | Displays server state. Never decides an outcome |
 
 Rules: Node 24+ runs the TypeScript directly, so imports keep their `.ts` extension and only erasable syntax is allowed.
 All randomness goes through `shared/rng.ts` with a seed derived from `SEED_SECRET`, which clients never receive.
+The Blue Lock engine returns events and position frames; the viewer and the commentary only read them. A stored match carries its id in place of the seed.
+To add a universe: a folder in `universes/`, one entry like `BLUE_LOCK` in `server/universe.ts`, pages in `web/src/`, a theme under `html[data-universe=<id>]` and a tab in `web/src/app.tsx`.
 Leaderboard rule: attempts are unlimited; only the first run *started* per mode per game day is ranked. Unranked runs earn no Rally Points.

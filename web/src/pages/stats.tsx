@@ -3,7 +3,7 @@ import type { GlobalStats } from '../../../shared/api.ts';
 import { db } from '../../../shared/db.ts';
 import { useLoad } from '../api.ts';
 import { Link } from '../router.tsx';
-import { Choice, Empty, Failure, Headshot, Loading, nf, Page, PlayerName, plural, teamName, useMore } from '../ui.tsx';
+import { Choice, Empty, Failure, Headshot, Loading, nf, Page, PlayerName, plural, teamName, useMore, TeamText } from '../ui.tsx';
 import { BoardTabs } from './boards.tsx';
 type Row = { id: string; uses: number; wins: number };
 export function UsageTable({ rows, render, limit = 20 }: { rows: Row[]; render: (id: string) => ReactNode; limit?: number }) {
@@ -15,7 +15,7 @@ export function UsageTable({ rows, render, limit = 20 }: { rows: Row[]; render: 
 }
 export const playerCell = (id: string) => { const p = db.players.get(id); return p ? <Link className="person" to={`/players/${id}`}><Headshot player={p} /><PlayerName player={p} /></Link> : 'A created player'; };
 export const boostCell = (id: string) => db.synergies.find(x => x.id === id)?.name ?? id;
-const coachCell = (id: string) => { const c = db.coaches.get(id); return c ? <span className="pname"><strong>{c.name}</strong><small>{teamName(c)}</small></span> : id; };
+const coachCell = (id: string) => { const c = db.coaches.get(id); return c ? <span className="pname"><strong>{c.name}</strong><small><TeamText n={teamName(c)} /></small></span> : id; };
 type Tab = 'players' | 'synergies' | 'coaches' | 'plans';
 const CELL: Record<Tab, (id: string) => ReactNode> = { players: playerCell, synergies: boostCell, coaches: coachCell, plans: id => db.plans.get(id)?.name ?? id };
 export default function Stats() {

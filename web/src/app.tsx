@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, use
 import type { Me } from '../../shared/api.ts';
 import { loadCatalog, type Catalog } from '../../shared/db.ts';
 import { ApiError, get } from './api.ts';
-import { Link, navigate, usePath } from './router.tsx';
+import { Link, navigate, usePath, useUniverse, type Universe } from './router.tsx';
 import { SessionContext, useSession } from './session.tsx';
 import { Empty, Failure, Loading, Page, setHeadshots } from './ui.tsx';
 
@@ -10,6 +10,7 @@ const Home = lazy(() => import('./pages/home.tsx')), Rules = lazy(() => import('
 const Match = lazy(() => import('./pages/match.tsx')), Boards = lazy(() => import('./pages/boards.tsx')), Stats = lazy(() => import('./pages/stats.tsx'));
 const Players = lazy(() => import('./pages/players.tsx')), Teams = lazy(() => import('./pages/teams.tsx')), Team = lazy(() => import('./pages/team.tsx')), Coaches = lazy(() => import('./pages/coaches.tsx'));
 const Boosts = lazy(() => import('./pages/boosts.tsx')), Plans = lazy(() => import('./pages/plans.tsx'));
+const BlueLock = lazy(() => import('./blue-lock/index.tsx'));
 const Profile = lazy(() => import('./pages/profile.tsx')), Auth = lazy(() => import('./pages/auth.tsx'));
 
 const MOVED: Record<string, string> = { '/play': '/', '/home': '/', '/leaderboards': '/leaderboard', '/stats': '/statistics', '/synergies': '/boosts', '/staff': '/coaches', '/schools': '/teams' };
@@ -34,6 +35,13 @@ function route(path: string): ReactNode {
   }
   return <Page title="Page not found"><Empty action={<Link className="btn primary" to="/">Go to Play</Link>}>There is nothing at this address.</Empty></Page>;
 }
+/** The same page in the other universe, or Play where it has none. */
+const SAME: Record<Universe, Record<string, string>> = { volleyball: { players: 'players', teams: 'clubs', coaches: 'players', boosts: 'chemistry', gameplans: 'tactics', leaderboard: 'leaderboard', statistics: 'leaderboard' }, 'blue-lock': { players: 'players', clubs: 'teams', chemistry: 'boosts', tactics: 'gameplans', leaderboard: 'leaderboard' } };
+const KEEP = ['play', 'profile', 'login', 'signup'];
+function Universes() {
+  const u = useUniverse(), path = usePath(), first = path.split('/')[1] ?? '', to = KEEP.includes(first) ? path : '/' + (SAME[u][first] ?? '');
+  return <nav className="universes" aria-label="Universe">{([['volleyball', 'Volleyball'], ['blue-lock', 'Blue Lock']] as const).map(([id, name]) => <Link key={id} in={id} to={id === u ? '/' : to} aria-current={id === u ? 'true' : undefined}>{name}</Link>)}</nav>;
+}
 class Boundary extends Component<{ children: ReactNode; path: string }, { error: Error | null; path: string }> {
   state = { error: null as Error | null, path: this.props.path };
   static getDerivedStateFromError(error: Error) { return { error }; }
@@ -41,8 +49,8 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { error:
   render() { return this.state.error ? <div className="page"><Failure what="this page" error={this.state.error} retry={() => location.reload()} /></div> : this.props.children; }
 }
 const NAV: { to: string; name: string; also: string[] }[] = [
-  { to: '/', name: 'Play', also: ['/play', '/run', '/match'] },
-  { to: '/players', name: 'Players', also: ['/teams', '/coaches', '/boosts', '/gameplans'] },
+  { to: '/', name: 'Play', also: ['/play', '/run', '/match', '/friendly'] },
+  { to: '/players', name: 'Players', also: ['/teams', '/coaches', '/boosts', '/gameplans', '/clubs', '/chemistry', '/tactics'] },
   { to: '/leaderboard', name: 'Leaderboard', also: ['/statistics'] },
   { to: '/profile', name: 'Profile', also: ['/login', '/signup'] },
 ];
@@ -53,15 +61,16 @@ function Shell({ children }: { children: ReactNode }) {
   return <>
     <a className="skip" href="#main" onClick={e => { e.preventDefault(); main.current?.focus(); }}>Skip to content</a>
     <header className="top"><div className="top-in">
+      <Universes />
       <Link to="/" className="brand">Sixth Rotation</Link>
       <div className="who">{!me ? <Link to="/login">Log in</Link> : me.guest ? <Link to="/signup">Sign up</Link> : <Link to="/profile"><span>{me.name}</span></Link>}</div>
       <nav className="nav" aria-label="Main">{NAV.map(n => <Link key={n.to} to={n.to} aria-current={on(n) ? 'page' : undefined}>{n.name}</Link>)}</nav>
     </div></header>
-    <main id="main" ref={main} tabIndex={-1}><Boundary path={path}><Suspense fallback={<div className="page"><Loading what="the page" /></div>}>{children}</Suspense></Boundary></main>
+    <main id="main" ref={main} tabIndex={-1}><Boundary path={useUniverse() + path}><Suspense fallback={<div className="page"><Loading what="the page" /></div>}>{children}</Suspense></Boundary></main>
   </>;
 }
 export function App() {
-  const path = usePath(), [ready, setReady] = useState(false), [error, setError] = useState<unknown>(null), [me, setMe] = useState<Me | null>(null), [n, retry] = useState(0);
+  const path = usePath(), world = useUniverse(), [ready, setReady] = useState(false), [error, setError] = useState<unknown>(null), [me, setMe] = useState<Me | null>(null), [n, retry] = useState(0);
   const refresh = useCallback(async () => { try { setMe(await get<Me>('/me')); } catch (e) { if (e instanceof ApiError && e.status === 401) setMe(null); else throw e; } }, []);
   useEffect(() => {
     let live = true; setError(null);
@@ -70,5 +79,5 @@ export function App() {
   }, [n, refresh]);
   const session = useMemo(() => ({ me, setMe, refresh }), [me, refresh]);
   if (!ready) return <div className="boot">{error ? <Failure what="the game" error={error} retry={() => retry(n + 1)} /> : <Loading what="the game" />}</div>;
-  return <SessionContext value={session}><Shell>{route(path)}</Shell></SessionContext>;
+  return <SessionContext value={session}><Shell>{world === 'blue-lock' && !/^\/(login|signup)\b/.test(path) ? <BlueLock path={path} /> : route(path)}</Shell></SessionContext>;
 }

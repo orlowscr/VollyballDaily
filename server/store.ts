@@ -78,7 +78,7 @@ export function openStore(path: string) {
     const s = out.state, done = s.result, team = s.tournament?.teams.find(t => t.id === s.tournament!.userTeamId);
     if (run('UPDATE runs SET state = ?, status = ?, rev = rev + 1 WHERE id = ? AND rev = ?', JSON.stringify(s), statusOf(s), r.id, r.rev).changes !== 1) return false;
     if (out.custom) run('INSERT INTO custom_players VALUES (?, ?, ?, ?)', out.custom.id, r.user_id, JSON.stringify(out.custom), now);
-    if (out.match) saveMatch(r, out.match, now);
+    for (const m of [...out.match ? [out.match] : [], ...out.skipped ?? []]) saveMatch(r, m, now);
     if (done && r.status !== 'done') {
       run('UPDATE runs SET finished_at = ?, placement = ?, points = ?, team = ? WHERE id = ?', now, done.placement, done.points, team ? JSON.stringify(team) : null, r.id);
       if (r.ranked) for (const b of done.breakdown) run('INSERT INTO rewards VALUES (?, ?, ?, ?, ?, ?)', r.id, b.label, r.user_id, r.mode, r.day, b.points);

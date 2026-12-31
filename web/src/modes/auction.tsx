@@ -6,7 +6,7 @@ import { db } from '../../../shared/db.ts';
 import { POSITIONS } from '../../../shared/roster.ts';
 import { serverNow } from '../api.ts';
 import type { RunApi } from '../pages/run.tsx';
-import { Empty, nf, plural, PlayerDialog, PlayerName, POS, reducedMotion, StatRow, teammatesIn, teamName, wait, Headshot } from '../ui.tsx';
+import { Empty, nf, plural, PlayerDialog, PlayerName, POS, reducedMotion, StatRow, teammatesIn, teamName, wait, Headshot, TeamText } from '../ui.tsx';
 import { boostLine, Built, CoachChoice, Frame, Gains, PlayerTable, slotNote, Squad, squadOf } from './shared.tsx';
 
 type Log = NonNullable<ActionResponse['log']>[number];
@@ -33,8 +33,8 @@ function Hall({ v, send, commit, busy }: RunApi & { v: AuctionView }) {
   const more = [...new Set(db.config.auction.increments.map(i => (l.high || 0) + i))].filter(x => x > l.minNext && x <= v.maxBid).slice(0, 3), amount = Number(custom), bad = custom !== '' && (!Number.isInteger(amount) || amount < l.minNext || amount > v.maxBid);
   const closed = last?.kind === 'sold' || last?.kind === 'unsold';
   const status = last?.kind === 'sold' ? `Sold to ${last.teamId === v.userTeamId ? 'you' : nameOf(v, last.teamId)}` : last?.kind === 'unsold' ? 'Not sold' : who ? nameOf(v, who) : 'No bid yet';
-  return <Frame title={`Lot ${lotNo} of ${l.total}`} help={`You have ${nf(v.budget)}. Open: ${v.openPositions.join(', ')}.`} side={<><h2>Budgets</h2><ul className="rows budgets"><li className={who === v.userTeamId ? 'high' : ''}><span className="you">You</span><small>{v.lineup.length} of 7</small><b>{nf(v.budget)}</b></li>{v.rivals.map(r => <li key={r.id} className={who === r.id ? 'high' : ''}><span>{r.name}</span><small>{r.lineup.length} of 7</small><b>{nf(r.budget)}</b></li>)}</ul><Squad v={v} /></>}>
-    <div className="panel lot"><div className="lot-head"><Headshot player={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS[p.pos]}, {teamName(p)}</p></div><span className="total">{p.total}</span></div><StatRow stats={p.stats} big />
+  return <Frame title={`Lot ${lotNo} of ${l.total}`} help={`You have ${nf(v.budget)}. Open: ${v.openPositions.join(', ')}.`} side={<><h2>Budgets</h2><ul className="rows budgets"><li className={who === v.userTeamId ? 'high' : ''}><span className="you">You</span><small>{v.lineup.length} of 7</small><b>{nf(v.budget)}</b></li>{v.rivals.map(r => <li key={r.id} className={who === r.id ? 'high' : ''}><span><TeamText n={r.name} /></span><small>{r.lineup.length} of 7</small><b>{nf(r.budget)}</b></li>)}</ul><Squad v={v} /></>}>
+    <div className="panel lot"><div className="lot-head"><Headshot player={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS[p.pos]}, <TeamText n={teamName(p)} /></p></div><span className="total">{p.total}</span></div><StatRow stats={p.stats} big />
       <p className="fine">{boostLine(v.lineup, p, v.coachId) ?? 'No boost with your team yet'}</p></div>
     <div className="bid"><p className="price" aria-live="polite"><span className="label">{closed ? 'Final price' : 'Current bid'}</span><b>{high ? nf(high) : `From ${db.config.auction.minBid}`}</b><span className={who === v.userTeamId ? 'you' : 'muted'}>{status}</span></p>
       <Countdown key={l.deadline + l.high + l.index} deadline={l.deadline} paused={off} label={closed ? 'Closed' : 'Bidding'} onZero={() => void goRef.current({ type: 'pass' })} />
@@ -43,10 +43,10 @@ function Hall({ v, send, commit, busy }: RunApi & { v: AuctionView }) {
             <input inputMode="numeric" placeholder="Other" aria-label={`Other amount, ${l.minNext} to ${v.maxBid}`} value={custom} onChange={e => setCustom(e.target.value.replace(/\D/g, ''))} aria-invalid={bad} /><button className="btn" disabled={off || !custom || bad}>Place</button></form>
           <p className={bad ? 'fine bad' : 'fine'}>Your limit is {nf(v.maxBid)}, so you can still fill your team.</p></> : <><p className="muted">{l.reason ?? 'You cannot bid on this lot.'}</p><div className="bid-main"><button className="btn primary big" disabled={off} onClick={() => go({ type: 'pass' })}>Continue</button></div></>}</div>
     <details className="fold"><summary>Sold ({v.sold.length})</summary><Sold v={v} /></details>
-    <details className="fold"><summary>Opponents' teams</summary>{v.rivals.map(r => <details className="squad" key={r.id}><summary><span className="grow"><strong>{r.name}</strong><small>{r.personality}</small></span><small>{r.lineup.length} of 7</small></summary><Built t={r} built={r.built} mode="auction" /></details>)}</details>
+    <details className="fold"><summary>Opponents' teams</summary>{v.rivals.map(r => <details className="squad" key={r.id}><summary><span className="grow"><strong><TeamText n={r.name} /></strong><small>{r.personality}</small></span><small>{r.lineup.length} of 7</small></summary><Built t={r} built={r.built} mode="auction" /></details>)}</details>
     <details className="fold"><summary>Still to come</summary><ul className="rows budgets">{POSITIONS.map(k => <li key={k}><span>{POS[k]}</span><b>{v.upcoming[k]}</b></li>)}</ul></details></Frame>;
 }
-const Sold = ({ v }: { v: AuctionView }) => v.sold.length ? <ul className="rows sold">{[...v.sold].reverse().map(s => { const p = db.players.get(s.playerId); return p && <li key={s.playerId}><PlayerName player={p} /><small className={s.teamId === v.userTeamId ? 'you' : ''}>{nameOf(v, s.teamId)}</small><b>{nf(s.price)}</b></li>; })}</ul> : <p className="muted">Nothing yet.</p>;
+const Sold = ({ v }: { v: AuctionView }) => v.sold.length ? <ul className="rows sold">{[...v.sold].reverse().map(s => { const p = db.players.get(s.playerId); return p && <li key={s.playerId}><PlayerName player={p} /><small className={s.teamId === v.userTeamId ? 'you' : ''}><TeamText n={nameOf(v, s.teamId)} /></small><b>{nf(s.price)}</b></li>; })}</ul> : <p className="muted">Nothing yet.</p>;
 /** Counts to the server's deadline on the server's clock, and passes once when it runs out. */
 function Countdown({ deadline, paused, label, onZero }: { deadline: string; paused: boolean; label: string; onZero: () => void }) {
   const end = Date.parse(deadline), total = db.config.auction.timerSeconds, [left, set] = useState(() => (end - serverNow()) / 1000), fired = useRef(false), cb = useRef(onZero); cb.current = onZero;
