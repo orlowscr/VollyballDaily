@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, NOON } from '../server/helpers.ts';
 import { next } from './modes.test.ts';
+import { upgrade } from '../../universes/blue-lock/rules.ts';
 import { MODES } from '../../universes/blue-lock/modes.ts';
 import type { ActionResponse, RunView } from '../../universes/blue-lock/api.ts';
 const U = '/api/u/blue-lock';
@@ -21,4 +22,7 @@ test('blue lock runs: ranked once a day, private while played, stored replays, v
     const guest = (await g.req<RunView>('POST', U + '/runs', { mode: 'draft' })).body; assert.equal(guest.ranked, false);
     assert.equal(JSON.stringify([(await c.req('GET', '/api/me')).body, (await c.req('GET', '/api/stats')).body]), volley);
   } finally { await s.close(); }
+});
+test('runs saved with the old four positions still open', () => {
+  assert.deepEqual(JSON.parse('{"hero":{"pos":"WG"},"players":[{"name":"ST","pos":"DF","also":["AM","WG","ST"]},{"pos":"MID","also":[]}]}', upgrade), { hero: { pos: 'FWD' }, players: [{ name: 'ST', pos: 'DEF', also: ['MID', 'FWD'] }, { pos: 'MID', also: [] }] });
 });

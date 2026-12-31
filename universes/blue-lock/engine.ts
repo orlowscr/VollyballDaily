@@ -59,7 +59,8 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
   function shotOdds(m: Man) {
     const d = toGoal(m.side, m.x, m.y), dx = Math.abs(gx(m.side) - m.x), first = m.since < .5 && passer && passer.m !== m;
     const skill = m.a.shoot + (d < 11 && m.tr.has('finisher') ? 5 : 0) + (d >= 11 && m.tr.has('longshot') ? 6 : 0) + (first && m.tr.has('volley') ? 7 : 0);
-    const sigma = (.15 + .72 * (1 - unit(skill))) * (1 + (.75 - .4 * unit(m.a.offense)) * Math.min(1.5, pressure(m))) * (first && !m.tr.has('volley') ? 1.15 : 1), halfAngle = Math.atan2(GOAL / 2 * dx / Math.max(.5, d), Math.max(.5, d));
+    const fed = passer && passer.m !== m && m.since < 1.4 ? 1.45 - .7 * unit(passer.m.a.pass) : 1; // a good pass makes the shot easier
+    const sigma = (.15 + .72 * (1 - unit(skill))) * fed * (1.5 - .78 * unit(m.a.offense)) * (1 + (1.2 - 1.1 * unit(m.a.offense)) * Math.min(1.5, pressure(m))) * (first && !m.tr.has('volley') ? 1.15 : 1), halfAngle = Math.atan2(GOAL / 2 * dx / Math.max(.5, d), Math.max(.5, d));
     const z = halfAngle / sigma, on = z < 3 ? Math.tanh(z * .9) : 1; let through = 1;
     for (const f of foes(m.side)) { const q = along(f.x, f.y, m.x, m.y, gx(m.side), W / 2); if (q.d < 1.2 && q.k > .02) through *= 1 - (.3 + .45 * unit(f.a.defense)) * (1 - q.d / 1.7) * (m.tr.has('curve') ? .65 : 1); }
     return { d, sigma, p: on * through, first: !!first };
@@ -71,7 +72,7 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
     fly = { shot: true, from: m, x0: m.x, y0: m.y, x1: gx(m.side), y1: clamp(ty, .3, W - .3), t: 0, T: hyp(gx(m.side) - m.x, ty - m.y) / speed, high, goal, tried: new Set(), d: o.d }; owner = null;
   }
   function pass(m: Man, r: Man, high: boolean, key: boolean) {
-    const s = 12.5 + 5 * unit(m.a.pass), d0 = hyp(r.x - m.x, r.y - m.y), lead = Math.min(1.1, d0 / s), w = 2.3 * (1.02 - unit(m.a.pass + (m.tr.has('playmaker') ? 4 : 0) + link[m.i]![r.i]! * 1.5)) * (1 + .35 * pressure(m)) * d0 / 8;
+    const s = 10.5 + 8.1 * unit(m.a.pass), d0 = hyp(r.x - m.x, r.y - m.y), lead = Math.min(1.1, d0 / s), w = 2.9 * Math.max(.06, .94 - unit(m.a.pass + (m.tr.has('playmaker') ? 4 : 0) + link[m.i]![r.i]! * 1.5)) * (1 + .35 * pressure(m)) * d0 / 8;
     const x = clamp(r.x + r.vx * lead + gauss() * w, 1, L - 1), y = clamp(r.y + r.vy * lead + gauss() * w, 1, W - 1), d = hyp(x - m.x, y - m.y);
     fly = { shot: false, from: m, to: r, x0: m.x, y0: m.y, x1: x, y1: y, t: 0, T: Math.max(.2, d / (high ? s * .82 : s)), high, tried: new Set(), key }; owner = null; lines[m.i]!.passes++; bx = m.x; by = m.y; ev(key ? 'key' : 'pass', m, r, d0 > 14 ? { how: 'long' } : {});
   }
@@ -80,7 +81,7 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
     const T = tac[m.side], shot = shotOdds(m), king = m.tr.has('king'), here = threat(m.side, m.x, m.y), press = pressure(m), luck = (s = .16) => 1 + gauss() * s, late = extra ? 1.15 : 1;
     let best = -1, act: () => void = () => {};
     const want = (u: number, f: () => void) => { if (u > best) { best = u; act = f; } };
-    if (shot.d < 21 && t - began > 3) want(shot.p * (shot.d < 8 ? 1.5 : shot.d < 14 ? 1.45 : 1.25) * (.62 + .5 * unit(m.a.offense)) * T.shoot * late * (king ? 1.25 : 1) * luck(), () => shoot(m, shot));
+    if (shot.d < 21 && t - began > 3) want(shot.p * (shot.d < 8 ? 1.5 : shot.d < 14 ? 1.45 : 1.25) * (.8 + .22 * unit(m.a.offense)) * T.shoot * late * (king ? 1.25 : 1) * luck(), () => shoot(m, shot));
     for (const r of mates(m)) {
       const d = hyp(r.x - m.x, r.y - m.y); if (d < 2.5 || d > 27 || r.stun > 0) continue; const high = d > 13; let cut = 1;
       for (const f of foes(m.side)) { const q = along(f.x, f.y, m.x, m.y, r.x + r.vx * .5, r.y + r.vy * .5); if (q.k > .08) cut *= 1 - Math.max(0, 1 - q.d / (high ? 1.5 : 2)) * (high && q.k < .8 ? .25 : .75) * (.55 + .45 * unit(f.a.defense)); }
@@ -89,7 +90,7 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
       want(u * luck(), () => pass(m, r, high, there > here + .13 && there > .3));
     }
     // dribble: the best of a few directions
-    const base = Math.atan2(W / 2 + (m.pos === 'WG' && toGoal(m.side, m.x, m.y) > 13 ? (m.hy - .5) * W * .6 : 0) - m.y, gx(m.side) - m.x); let dir = base, val = -9;
+    const base = Math.atan2(W / 2 + (m.pos !== 'DEF' && Math.abs(m.hy - .5) >= .3 && toGoal(m.side, m.x, m.y) > 13 ? (m.hy - .5) * W * .6 : 0) - m.y, gx(m.side) - m.x); let dir = base, val = -9;
     for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6]) { const x = m.x + Math.cos(base + da) * 3.2, y = m.y + Math.sin(base + da) * 3.2; if (x < .8 || x > L - .8 || y < .8 || y > W - .8) continue; const n = nearest(foes(m.side), x, y), v = threat(m.side, x, y) + Math.min(.22, n.d * .055) - Math.abs(da) * .02; if (v > val) { val = v; dir = base + da; } }
     const f = nearest(foes(m.side), m.x + Math.cos(dir) * 1.5, m.y + Math.sin(dir) * 1.5), keep = f.d > 3 ? .95 : odds((m.a.dribble + (m.tr.has('dribbler') ? 5 : 0) - f.m.a.defense + 9) / 9);
     want(keep * (threat(m.side, m.x + Math.cos(dir) * 3.2, m.y + Math.sin(dir) * 3.2) + .04) * (.62 + .42 * unit(m.a.dribble)) * T.dribble * (m.tr.has('dribbler') ? 1.18 : 1) * (king ? 1.15 : 1) * (m.since > 3.5 ? .7 : 1) * luck(), () => { m.head = [Math.cos(dir), Math.sin(dir)]; m.cool = .35 + rng() * .35; });
@@ -116,9 +117,9 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
         if (m === owner) { const f = nearest(foes(s), m.x, m.y); move(m, m.x + m.head[0] * 5, m.y + m.head[1] * 5, f.d < 2 ? .8 : .88); m.since += DT; continue; }
         if (fly?.to === m) { move(m, fly.x1, fly.y1); continue; }
         if (m.run > 0) { m.run -= DT; move(m, m.rx, m.ry); continue; }
-        const rate = (m.pos === 'DF' ? .05 : .2) * T.runs * (.5 + .9 * unit(m.a.offense)) * (m.tr.has('vision') ? 1.6 : 1); // runs into space, per second
+        const rate = (m.pos === 'DEF' ? .05 : .2) * T.runs * (.8 + .43 * unit(m.a.offense)) * (m.tr.has('vision') ? 1.6 : 1); // runs into space, per second
         if (owner && ball > .28 && t - m.ran > 4 && rng() < rate * DT) {
-          let bv = -1; for (let k = 0; k < 5; k++) { const x = (s ? -1 : 1) * (4 + rng() * 9) + m.x, y = m.y + (rng() - .5) * 14; if (x < 2 || x > L - 2 || y < 2 || y > W - 2) continue; const v = threat(s, x, y) + Math.min(5, nearest(foes(s), x, y).d) * .09; if (v > bv) { bv = v; m.rx = x; m.ry = y; } }
+          let bv = -1; for (let k = 0, tries = 3 + Math.round(3.5 * unit(m.a.offense)); k < tries; k++) { const x = (s ? -1 : 1) * (4 + rng() * 9) + m.x, y = m.y + (rng() - .5) * 14; if (x < 2 || x > L - 2 || y < 2 || y > W - 2) continue; const v = threat(s, x, y) + Math.min(5, nearest(foes(s), x, y).d) * .09; if (v > bv) { bv = v; m.rx = x; m.ry = y; } }
           if (bv > .35) { m.run = 1.6; m.ran = t; if (threat(s, m.rx, m.ry) > .3) events.push({ t: Math.round(t * 10) / 10, type: 'run', side: s, p: m.i, x: Math.round(m.x * 10) / 10, y: Math.round(m.y * 10) / 10 }); continue; }
         }
         const f = nearest(foes(s), m.x, m.y), away = f.d < 2.5 ? (2.5 - f.d) * .8 : 0; // drift out of cover
@@ -126,7 +127,7 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
       } else {
         const tx = owner ? owner.x : fly?.x1 ?? bx, ty = owner ? owner.y : fly?.y1 ?? by, own = gx(s ? 0 : 1), away = Math.abs(tx - own), high = T.line > .6, free = new Set(team.filter(m => m.stun <= 0));
         // the last man covers the goal, the nearest press, the rest mark
-        const guard = [...free].sort((a, b) => up(a, a.x) - up(b, b.x) - (a.pos === 'DF' ? 3 : 0) + (b.pos === 'DF' ? 3 : 0))[0];
+        const guard = [...free].sort((a, b) => up(a, a.x) - up(b, b.x) - (a.pos === 'DEF' ? 3 : 0) + (b.pos === 'DEF' ? 3 : 0))[0];
         const press = [...free].filter(m => m !== guard || away < 7).sort((a, b) => hyp(a.x - tx, a.y - ty) - hyp(b.x - tx, b.y - ty)).slice(0, away > 17 ? T.pressers : 1), range = 8 + T.line * 26 + (T.pressers > 1 ? 8 : 0);
         for (const m of press) { free.delete(m); if (away > range + 10) move(m, own + (tx - own) * .72, W / 2 + (ty - W / 2) * .7, .7); else { const k = 1.1 / Math.max(1, away); move(m, tx + (own - tx) * k + (owner ? owner.vx * .3 : 0), ty + (W / 2 - ty) * k + (owner ? owner.vy * .3 : 0)); } }
         if (guard && free.has(guard)) { free.delete(guard); const k = clamp(.2 + T.line * .22 + (away < 14 ? -.02 : .06), .16, .55), depth = Math.max(2.2, away * k); move(guard, own + (tx - own) / Math.max(1, away) * depth, W / 2 + (ty - W / 2) * depth / Math.max(1, away), .95); }
@@ -155,7 +156,7 @@ export function simulate(teams: [Side, Side], seed: string, o: { knockout?: bool
     for (const m of foes(f.from.side)) {
       if (m.stun > 0 || f.tried.has(m.i)) continue; const q = along(m.x, m.y, px, py, bx, by), reach = f.shot ? 1 : m.tr.has('interceptor') ? 1.45 : 1.1;
       if (q.d > reach || (f.t < .25 && hyp(m.x - f.x0, m.y - f.y0) < 1) || (f.high && !f.shot && bz > (m.tr.has('aerial') ? 2.3 : 1.7))) continue; f.tried.add(m.i);
-      const chance = f.shot ? f.high && k > .5 ? 0 : (.36 + .52 * unit(m.a.defense)) * (1 - q.d / 1.7) * (f.from.tr.has('curve') ? .65 : 1) : (.2 + .55 * unit(m.a.defense)) * (1 - q.d / (reach * 2)) * (1.45 - .75 * unit(f.from.a.pass));
+      const chance = f.shot ? f.high && k > .5 ? 0 : (.36 + .52 * unit(m.a.defense)) * (1 - q.d / 1.7) * (f.from.tr.has('curve') ? .65 : 1) : (.2 + .55 * unit(m.a.defense)) * (1 - q.d / (reach * 2)) * (1.65 - 1.06 * unit(f.from.a.pass));
       if (rng() >= chance) continue; bx = m.x; by = m.y;
       if (f.shot) { lines[m.i]!.blocks++; ev('block', m, f.from); last = m.side; if (rng() < .4) { take(m); m.safe = .5; } else loose((rng() - .5) * 12 + (m.side ? -4 : 4), (rng() - .5) * 14); return; }
       lines[m.i]!.intercepts++; lines[f.from.i]!.lost++; take(m); m.safe = .5; ev('intercept', m, f.from); return;

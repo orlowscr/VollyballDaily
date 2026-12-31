@@ -5,16 +5,19 @@ import pairs from './chemistry.json' with { type: 'json' };
 
 export const ATTRS = ['shoot', 'offense', 'speed', 'defense', 'pass', 'dribble'] as const;
 export type Attr = typeof ATTRS[number];
-export const POSITIONS = ['ST', 'WG', 'AM', 'DF'] as const;
+export const POSITIONS = ['FWD', 'MID', 'DEF'] as const;
 export type Pos = typeof POSITIONS[number];
 export type Trait = 'finisher' | 'longshot' | 'curve' | 'volley' | 'sprinter' | 'dribbler' | 'playmaker' | 'vision' | 'interceptor' | 'tackler' | 'aerial' | 'engine' | 'king';
+const RENAMED: Record<string, Pos> = { ST: 'FWD', WG: 'FWD', AM: 'MID', DF: 'DEF' };
+/** For JSON.parse: runs and matches saved before the three positions. */
+export const upgrade = (k: string, v: unknown): unknown => k === 'pos' && typeof v === 'string' ? RENAMED[v] ?? v : k === 'also' && Array.isArray(v) ? [...new Set(v.map(x => RENAMED[x as string] ?? x))] : v;
 export interface Player {
   id: string; name: string; short: string; /** null: no source states it */ nationality: string | null; group: string; number: number; pos: Pos; also: Pos[];
   attr: Record<Attr, number>; /** attributes estimated from the series instead of supplied */ estimated: Attr[]; traits: Trait[]; weapon: string; style: string; custom?: boolean;
 }
 export interface Group { id: string; name: string; country: string | null; color: string }
 export const ATTR_NAME: Record<Attr, string> = { shoot: 'Shoot', offense: 'Offense', speed: 'Speed', defense: 'Defense', pass: 'Pass', dribble: 'Dribble' };
-export const POS_NAME: Record<Pos, string> = { ST: 'Striker', WG: 'Winger', AM: 'Attacking midfielder', DF: 'Defender' };
+export const POS_NAME: Record<Pos, string> = { FWD: 'Forward', MID: 'Midfielder', DEF: 'Defender' };
 export const TRAIT: Record<Trait, { name: string; text: string }> = {
   finisher: { name: 'Finisher', text: 'More accurate close to goal' }, longshot: { name: 'Long shot', text: 'More accurate from range' }, curve: { name: 'Curved shot', text: 'Harder to block' }, volley: { name: 'First-time shot', text: 'Better when he shoots straight from a pass' },
   sprinter: { name: 'Sprinter', text: 'Faster on runs' }, dribbler: { name: 'Solo dribbler', text: 'Takes on and beats defenders more often' }, playmaker: { name: 'Playmaker', text: 'Passes more, and more accurately' }, vision: { name: 'Off the ball', text: 'Makes more runs into space' },
@@ -25,14 +28,14 @@ export const nationality = (p: Player) => p.nationality ?? 'Unconfirmed';
 export const NATIONS = [...new Set(PLAYERS.map(nationality))].sort((a, b) => a === 'Unconfirmed' ? 1 : b === 'Unconfirmed' ? -1 : a.localeCompare(b));
 export const groupName = (p: Player) => GROUP.get(p.group)?.name ?? 'No club yet';
 
-/** What each position is judged on. Each row adds up to 1. */
-export const WEIGHTS: Record<Pos, Record<Attr, number>> = {
-  ST: { shoot: .35, offense: .30, dribble: .13, speed: .12, pass: .06, defense: .04 },
-  WG: { offense: .24, speed: .26, dribble: .28, shoot: .12, pass: .08, defense: .02 },
-  AM: { pass: .32, offense: .28, dribble: .22, shoot: .08, speed: .06, defense: .04 },
-  DF: { defense: .48, speed: .18, pass: .18, dribble: .08, offense: .06, shoot: .02 },
+/** What each position is judged on. Each row adds up to 1. A forward counts as a finisher or as a runner, whichever suits him better. */
+export const WEIGHTS: Record<Pos, Record<Attr, number>[]> = {
+  FWD: [{ shoot: .35, offense: .30, dribble: .13, speed: .12, pass: .06, defense: .04 }, { offense: .24, speed: .26, dribble: .28, shoot: .12, pass: .08, defense: .02 }],
+  MID: [{ pass: .32, offense: .28, dribble: .22, shoot: .08, speed: .06, defense: .04 }],
+  DEF: [{ defense: .48, speed: .18, pass: .18, dribble: .08, offense: .06, shoot: .02 }],
 };
-export const overall = (p: Pick<Player, 'attr' | 'pos'>, pos: Pos = p.pos) => Math.round(ATTRS.reduce((s, k) => s + p.attr[k] * WEIGHTS[pos][k], 0));
+const level = (a: Record<Attr, number>, pos: Pos) => Math.max(...WEIGHTS[pos].map(w => ATTRS.reduce((s, k) => s + a[k] * w[k], 0)));
+export const overall = (p: Pick<Player, 'attr' | 'pos'>, pos: Pos = p.pos) => Math.round(level(p.attr, pos));
 /** How much of his level a player keeps in a position. */
 export const fit = (p: Player, pos: Pos) => p.pos === pos ? 1 : p.also.includes(pos) ? .97 : .88;
 export const valueAt = (p: Player, pos: Pos) => overall(p, pos) * fit(p, pos);
@@ -40,11 +43,11 @@ export const tier = (n: number) => n >= 95 ? 'World-class' : n >= 90 ? 'Elite' :
 
 /** Slots from the back to the front: position, distance up the pitch (0 own goal, 1 their goal), and side (0 to 1). */
 export const FORMATIONS = {
-  '2-1-2': { text: 'A solid pair behind one creator.', slots: [['DF', .2, .3], ['DF', .2, .7], ['AM', .46, .5], ['WG', .68, .2], ['ST', .74, .62]] },
-  '1-2-2': { text: 'Two creators feed two strikers.', slots: [['DF', .18, .5], ['AM', .38, .3], ['AM', .38, .7], ['ST', .72, .26], ['ST', .72, .74]] },
-  '2-2-1': { text: 'Safe at the back, quick on both wings.', slots: [['DF', .2, .32], ['DF', .2, .68], ['WG', .54, .14], ['WG', .54, .86], ['ST', .76, .5]] },
-  '1-3-1': { text: 'Fills the middle and wins the ball there.', slots: [['DF', .18, .5], ['WG', .48, .15], ['AM', .42, .5], ['WG', .48, .85], ['ST', .76, .5]] },
-  '1-1-3': { text: 'Three up front and little behind them.', slots: [['DF', .18, .5], ['AM', .4, .5], ['WG', .7, .14], ['ST', .76, .5], ['WG', .7, .86]] },
+  '2-1-2': { text: 'A solid pair behind one creator.', slots: [['DEF', .2, .3], ['DEF', .2, .7], ['MID', .46, .5], ['FWD', .68, .2], ['FWD', .74, .62]] },
+  '1-2-2': { text: 'Two creators feed two forwards.', slots: [['DEF', .18, .5], ['MID', .38, .3], ['MID', .38, .7], ['FWD', .72, .26], ['FWD', .72, .74]] },
+  '2-2-1': { text: 'Safe at the back, quick on both wings.', slots: [['DEF', .2, .32], ['DEF', .2, .68], ['MID', .54, .14], ['MID', .54, .86], ['FWD', .76, .5]] },
+  '1-3-1': { text: 'Fills the middle and wins the ball there.', slots: [['DEF', .18, .5], ['MID', .48, .15], ['MID', .42, .5], ['MID', .48, .85], ['FWD', .76, .5]] },
+  '1-1-3': { text: 'Three up front and little behind them.', slots: [['DEF', .18, .5], ['MID', .4, .5], ['FWD', .7, .14], ['FWD', .76, .5], ['FWD', .7, .86]] },
 } as const satisfies Record<string, { text: string; slots: readonly (readonly [Pos, number, number])[] }>;
 export type Formation = keyof typeof FORMATIONS;
 export const FORMATION_IDS = Object.keys(FORMATIONS) as Formation[];
@@ -76,9 +79,9 @@ export const linkBetween = (a: string, b: string) => PAIRS.find(p => (p.a === a 
 export function chemistry(list: Player[]): { links: Link[]; bonuses: Bonus[]; score: number } {
   const ids = new Set(list.map(p => p.id)), links = PAIRS.filter(p => ids.has(p.a) && ids.has(p.b)), bonuses: Bonus[] = [];
   for (const g of GROUPS) { const m = list.filter(p => p.group === g.id), n = m.length; if (n > 1) bonuses.push({ name: `${g.name} ${n}`, text: `Pass and Offense +${n - 1} for ${n} clubmates`, attr: { pass: n - 1, offense: n - 1 }, who: m.map(p => p.id) }); }
-  const passer = [...list].sort((a, b) => b.attr.pass - a.attr.pass)[0], front = list.filter(p => p !== passer && p.pos !== 'DF');
+  const passer = [...list].sort((a, b) => b.attr.pass - a.attr.pass)[0], front = list.filter(p => p !== passer && p.pos !== 'DEF');
   if (passer && passer.attr.pass >= 88 && front.length) bonuses.push({ name: 'Supply line', text: `Shoot +2 for the attackers ${passer.short} feeds`, attr: { shoot: 2 }, who: front.map(p => p.id) });
-  const ace = [...list].sort((a, b) => b.attr.shoot - a.attr.shoot)[0], solo = list.filter(p => p !== ace && p.traits.includes('dribbler') && p.pos !== 'DF');
+  const ace = [...list].sort((a, b) => b.attr.shoot - a.attr.shoot)[0], solo = list.filter(p => p !== ace && p.traits.includes('dribbler') && p.pos !== 'DEF');
   if (ace && ace.attr.shoot >= 90 && solo.length) bonuses.push({ name: 'Room to dribble', text: `Dribble and Offense +2 for ${solo.map(p => p.short).join(' and ')}: defenders have to watch ${ace.short}`, attr: { dribble: 2, offense: 2 }, who: solo.map(p => p.id) });
   for (const l of links) bonuses.push({ name: l.name, text: `${BY_ID.get(l.a)!.short} and ${BY_ID.get(l.b)!.short}: Pass and Offense ${l.power > 0 ? '+' : '−'}${Math.abs(l.power)}${l.power > 0 ? ', and they look for each other' : ', and they rarely pass to each other'}`, attr: { pass: l.power, offense: l.power }, who: [l.a, l.b] });
   return { links, bonuses, score: bonuses.reduce((s, b) => s + Object.values(b.attr).reduce((x, y) => x + y, 0) / 2 * b.who.length / 5, 0) };
@@ -91,7 +94,7 @@ export function onPitch(side: Pick<Side, 'players' | 'formation'>): Record<Attr,
 /** Team overall, and the average of every attribute, as they will be on the pitch. */
 export function rate(side: Pick<Side, 'players' | 'formation'>) {
   const list = onPitch(side), pos = slotsOf(side.formation), n = Math.max(1, list.length);
-  return { overall: Math.min(99, Math.round(list.reduce((s, a, i) => s + ATTRS.reduce((x, k) => x + a[k] * WEIGHTS[pos[i]!][k], 0), 0) / n)), attrs: Object.fromEntries(ATTRS.map(k => [k, Math.min(99, Math.round(list.reduce((s, a) => s + a[k], 0) / n))])) as Record<Attr, number> };
+  return { overall: Math.min(99, Math.round(list.reduce((s, a, i) => s + level(a, pos[i]!), 0) / n)), attrs: Object.fromEntries(ATTRS.map(k => [k, Math.min(99, Math.round(list.reduce((s, a) => s + a[k], 0) / n))])) as Record<Attr, number> };
 }
 
 /* ---------- building teams ---------- */

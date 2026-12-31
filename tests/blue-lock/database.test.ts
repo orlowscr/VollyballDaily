@@ -16,6 +16,8 @@ test('characters are complete, unique and separate from volleyball', () => {
   assert.equal(PLAYERS.find(p => p.name === 'Marc Snuffy')!.nationality, 'Malta'); assert.equal(PLAYERS.find(p => p.name === 'Noel Noa')!.nationality, 'France');
 });
 test('overall follows the position and there is no goalkeeper anywhere', () => {
-  for (const w of Object.values(WEIGHTS)) assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b) - 1) < 1e-9);
-  const barou = BY_ID.get('shoei-barou')!; assert.ok(overall(barou, 'ST') > overall(barou, 'DF') + 15); assert.ok(!(POSITIONS as readonly string[]).includes('GK')); for (const f of Object.values(FORMATIONS)) { assert.equal(f.slots.length, 5); assert.ok(f.slots.every(s => POSITIONS.includes(s[0]))); }
+  for (const w of Object.values(WEIGHTS).flat()) assert.ok(Math.abs(Object.values(w).reduce((a, b) => a + b) - 1) < 1e-9);
+  const barou = BY_ID.get('shoei-barou')!; assert.ok(overall(barou, 'FWD') > overall(barou, 'DEF') + 15); assert.deepEqual([...POSITIONS], ['FWD', 'MID', 'DEF']);
+  for (const [f, x] of Object.entries(FORMATIONS)) assert.equal((['DEF', 'MID', 'FWD'] as const).map(p => x.slots.filter(s => s[0] === p).length).join('-'), f); // the name is the shape
+  assert.ok(!(POSITIONS as readonly string[]).includes('GK')); for (const f of Object.values(FORMATIONS)) { assert.equal(f.slots.length, 5); assert.ok(f.slots.every(s => POSITIONS.includes(s[0]))); }
 });

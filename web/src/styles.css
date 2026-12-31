@@ -106,6 +106,11 @@ input, select {
 .choice { display: flex; flex-wrap: wrap; gap: 4px; }
 .choice button { min-height: 44px; min-width: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--muted); font-weight: 600; }
 .choice button[aria-pressed=true] { background: var(--panel-2); border-color: var(--muted); color: var(--text); }
+/* the draft's position buttons and team menu */
+.pos-team { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 16px; }
+.pos-team .choice { flex: 1 1 300px; } .pos-team .choice button { flex: 1; padding-inline: 4px; font-weight: 700; }
+.pos-team .choice button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.pos-team label { flex: 1 1 200px; }
 /* ---------- surfaces and rows ---------- */
 .panel, .pcard, .spot, .tile, .steps li, .podium li { border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .panel { padding: 16px; }
@@ -239,7 +244,7 @@ html[data-universe="blue-lock"] :is(.btn, .nav a, .universes a, .choice-card, .p
 html[data-universe="blue-lock"] .btn.primary:hover:enabled, html[data-universe="blue-lock"] a.btn.primary:hover { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent); }
 html[data-universe="blue-lock"] :is(.stats .hi, .bars .hi) { color: var(--glow); }
 html[data-universe="blue-lock"] .avatar { background: var(--line); }
-.pos.pos-ST { background: #5A2436; } .pos.pos-WG { background: #15506B; } .pos.pos-AM { background: #3E3478; } .pos.pos-DF { background: #1D4F45; }
+.pos.pos-FWD { background: #5A2436; } .pos.pos-MID { background: #3E3478; } .pos.pos-DEF { background: #1D4F45; }
 .feature { border-color: var(--accent); }
 .prow.off :is(.total, .stats b) { opacity: .75; }
 .bars.attrs > div { grid-template-columns: 80px 1fr; }

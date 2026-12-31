@@ -40,7 +40,7 @@ Play as many runs as you like. With an account, the first run you **start** each
 
 Five against five on a small pitch, without goalkeepers. The five modes work as in volleyball, without coaches, with a turn-based auction and a seven-club league in Create. **Friendly match** lets you build both teams yourself, with formation, tactic, name and jersey, and replay a match with the same seed.
 
-- Six attributes, 1 to 99: Shoot, Offense, Speed, Defense, Pass, Dribble. The overall is weighted by position.
+- Six attributes, 1 to 99: Shoot, Offense, Speed, Defense, Pass, Dribble. Positions are FWD, MID and DEF. The overall is weighted by position, and a forward is rated as a finisher or as a runner, whichever suits him better.
 - Chemistry comes from clubs and from pairs such as Nagi and Reo, and it can be negative, as with Isagi and Kaiser.
 - The result comes from attributes, tactics, formation, chemistry and chance. The same seed gives the same match.
 - The viewer has play and pause, 1x to 8x, restart, skip and a timeline with the goals marked.

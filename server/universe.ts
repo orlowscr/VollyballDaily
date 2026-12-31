@@ -5,7 +5,7 @@ import type { SQLInputValue } from 'node:sqlite';
 import type { BoardRow, Card, Me, Profile, RunView, StoredMatch } from '../universes/blue-lock/api.ts';
 import type { Match } from '../universes/blue-lock/engine.ts';
 import { init, MODES, reduce, RuleError, USER, view, type Action, type Ctx, type ModeId, type State } from '../universes/blue-lock/modes.ts';
-import { PLAYERS } from '../universes/blue-lock/rules.ts';
+import { PLAYERS, upgrade } from '../universes/blue-lock/rules.ts';
 import { weekStart, type Clock } from './clock.ts';
 import { GameError } from './modes/common.ts';
 import { newId, type Store, type User } from './store.ts';
@@ -21,7 +21,7 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
   store.tx(() => { const key = `cast:${u.id}`, old = one<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value; if (old === u.cast) return; if (old) run(`UPDATE u_runs SET done = 1, place = 'abandoned', finished_at = ? WHERE universe = ? AND done = 0`, clock.now(), u.id); run('INSERT INTO meta VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', key, u.cast); });
   const ctx = (r: Pick<Row, 'id' | 'salt' | 'ranked'>): Ctx => ({ seed: secret(`${u.id}:${r.id}:${r.salt}`), runId: r.id, ranked: !!r.ranked });
   const get = (id: string) => one<Row>('SELECT * FROM u_runs WHERE id = ? AND universe = ?', id, u.id);
-  const show = (r: Row): RunView => ({ id: r.id, day: r.day, ranked: !!r.ranked, rev: r.rev, view: view(JSON.parse(r.state) as State) });
+  const show = (r: Row): RunView => ({ id: r.id, day: r.day, ranked: !!r.ranked, rev: r.rev, view: view(JSON.parse(r.state, upgrade) as State) });
   const own = (r: Row | undefined, who: User): Row => { if (!r) return fail(404, 'No such run'); if (r.user_id !== who.id) return fail(403, 'That run belongs to someone else'); return r; };
   const revOf = (id: string) => one<{ rev: number }>('SELECT rev FROM u_runs WHERE id = ? AND universe = ?', id, u.id)?.rev;
 
@@ -35,7 +35,7 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
   function act(who: User, id: string, body: Record<string, unknown>, rev: number | undefined) {
     return store.tx(() => {
       const r = own(get(id), who); if (rev !== r.rev || (body.rev !== undefined && body.rev !== r.rev)) return fail(409, 'This run has already moved on');
-      let out; try { out = reduce(JSON.parse(r.state) as State, body as unknown as Action, ctx(r)); } catch (e) { if (e instanceof RuleError) throw new GameError(e.message); throw e; }
+      let out; try { out = reduce(JSON.parse(r.state, upgrade) as State, body as unknown as Action, ctx(r)); } catch (e) { if (e instanceof RuleError) throw new GameError(e.message); throw e; }
       const s = out.state, now = clock.now(); run('UPDATE u_runs SET state = ?, rev = rev + 1, done = ?, place = ?, points = ?, finished_at = ? WHERE id = ?', JSON.stringify(s), s.result ? 1 : 0, s.result?.place ?? null, r.ranked ? s.result?.points ?? 0 : 0, s.result ? now : null, r.id);
       for (const p of out.played) run('INSERT INTO u_matches VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', p.id, r.id, who.id, u.id, p.stage, p.match.winner === null ? null : p.match.winner === p.side ? 1 : 0, p.match.score[p.side], p.match.score[1 - p.side]!, gzipSync(JSON.stringify({ ...p.match, seed: p.id })), now); // the real seed stays here
       return { run: show(get(id)!), ...(out.played.length === 1 ? { matchId: out.played[0]!.id } : {}) };
@@ -44,7 +44,7 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
   function match(id: string, viewer?: string): StoredMatch {
     const m = one<{ run_id: string; user_id: string; stage: string; done: number; log: Uint8Array }>('SELECT m.run_id, m.user_id, m.stage, r.done, m.log FROM u_matches m JOIN u_runs r ON r.id = m.run_id WHERE m.id = ? AND m.universe = ?', id, u.id);
     if (!m) return fail(404, 'No such match'); if (!m.done && m.user_id !== viewer) return fail(403, 'That run is still being played');
-    const x = JSON.parse(gunzipSync(m.log).toString()) as Match; return { id, runId: m.run_id, stage: m.stage, side: x.teams[0].id === USER ? 0 : 1, mine: m.user_id === viewer, match: x };
+    const x = JSON.parse(gunzipSync(m.log).toString(), upgrade) as Match; return { id, runId: m.run_id, stage: m.stage, side: x.teams[0].id === USER ? 0 : 1, mine: m.user_id === viewer, match: x };
   }
   function me(who: User): Me {
     const day = clock.day(), rows = all<{ mode: ModeId; n: number; ranked: number; best: number }>(`SELECT mode, COUNT(*) n, SUM(ranked) ranked, MIN(${best}) best FROM u_runs WHERE universe = ? AND user_id = ? AND day = ? GROUP BY mode`, u.id, who.id, day), open = all<{ id: string; mode: ModeId }>('SELECT id, mode FROM u_runs WHERE universe = ? AND user_id = ? AND done = 0', u.id, who.id);

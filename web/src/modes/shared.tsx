@@ -5,7 +5,7 @@ import type { LineupPlayer, Player, Pos, Slot, StatKey, TeamSetup } from '../../
 import { db } from '../../../shared/db.ts';
 import { activeSynergies } from '../../../shared/synergy.ts';
 import { openSlot, POSITIONS, slotPos, SLOTS } from '../../../shared/roster.ts';
-import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, reducedMotion, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot, TeamText } from '../ui.tsx';
+import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, PosTeam, reducedMotion, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot, TeamText } from '../ui.tsx';
 
 /** The one thing to do now, and your team beside it (below it on a phone). */
 export const Frame = ({ title, help, children, side, wide, above }: { title: ReactNode; help?: ReactNode; children: ReactNode; side?: ReactNode; wide?: boolean; above?: ReactNode }) =>
@@ -67,7 +67,7 @@ export function CoachChoice({ ids, busy, onPick }: { ids: string[]; busy: boolea
 
 type Sort = 'total' | 'gain' | 'name' | 'team' | StatKey;
 const PAGE = 15;
-export function PlayerTable({ players, lineup, coachId, blocked, onOpen }: { players: Player[]; lineup: LineupPlayer[]; coachId?: string; blocked?: Map<string, string>; onOpen: (p: Player) => void }) {
+export function PlayerTable({ players, lineup, coachId, blocked, onOpen, simple }: { /** only position and team to choose by, best players first */ simple?: boolean; players: Player[]; lineup: LineupPlayer[]; coachId?: string; blocked?: Map<string, string>; onOpen: (p: Player) => void }) {
   const [sort, setSort] = useState<Sort>('total'), [asc, setAsc] = useState(false), [pos, setPos] = useState<Pos | ''>(''), [team, setTeam] = useState(''), [q, setQ] = useState(''), [all, setAll] = useState(false), [n, setN] = useState(PAGE);
   const line = useMemo(() => new Map(players.map(p => [p.id, { g: gains(lineup, p, coachId).length, text: boostLine(lineup, p, coachId) }])), [players, lineup, coachId]);
   const val = (p: Player) => sort === 'total' ? p.total : sort === 'gain' ? line.get(p.id)!.g : sort === 'name' || sort === 'team' ? 0 : p.stats[sort], text = (p: Player) => sort === 'team' ? teamName(p) : p.name;
@@ -75,11 +75,12 @@ export function PlayerTable({ players, lineup, coachId, blocked, onOpen }: { pla
   const rows = players.filter(p => (!pos || p.pos === pos) && (!team || p.schoolId === team) && (all || !blocked?.has(p.id)) && plain(p.name).includes(plain(q.trim())))
     .sort((a, b) => (asc ? 1 : -1) * (sort === 'name' || sort === 'team' ? text(b).localeCompare(text(a)) : val(a) - val(b)) || b.total - a.total || a.name.localeCompare(b.name));
   const by = (s: Sort) => { if (s === sort) setAsc(!asc); else { setSort(s); setAsc(false); } }, words = sort === 'name' || sort === 'team';
-  const head = (s: Sort, label: string, cls = 'num opt') => <th key={s} scope="col" className={cls} aria-sort={s === sort ? asc !== words ? 'ascending' : 'descending' : 'none'}><button type="button" onClick={() => by(s)}>{label}</button></th>;
-  return <><div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
+  const teams = [...db.schools.values()].filter(s => players.some(p => p.schoolId === s.id));
+  const head = (s: Sort, label: string, cls = 'num opt') => simple ? <th key={s} scope="col" className={cls}>{label}</th> : <th key={s} scope="col" className={cls} aria-sort={s === sort ? asc !== words ? 'ascending' : 'descending' : 'none'}><button type="button" onClick={() => by(s)}>{label}</button></th>;
+  return <>{simple ? <PosTeam positions={POSITIONS} names={POS} pos={pos} onPos={setPos} teams={teams} team={team} onTeam={setTeam} all="All teams" /> : <div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
       <label>Position<select value={pos} onChange={e => setPos(e.target.value as Pos | '')}><option value="">All</option>{POSITIONS.map(p => <option key={p} value={p}>{POS[p]}</option>)}</select></label>
-      <label>Team<select value={team} onChange={e => setTeam(e.target.value)}><option value="">All</option>{[...db.schools.values()].filter(s => players.some(p => p.schoolId === s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-      <label>Sort by<select value={sort} onChange={e => { setSort(e.target.value as Sort); setAsc(false); }}><option value="total">Total</option><option value="gain">New boosts</option>{STATS.map(k => <option key={k} value={k}>{STAT[k]}</option>)}<option value="name">Name</option><option value="team">Team</option></select></label></div>
+      <label>Team<select value={team} onChange={e => setTeam(e.target.value)}><option value="">All</option>{teams.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+      <label>Sort by<select value={sort} onChange={e => { setSort(e.target.value as Sort); setAsc(false); }}><option value="total">Total</option><option value="gain">New boosts</option>{STATS.map(k => <option key={k} value={k}>{STAT[k]}</option>)}<option value="name">Name</option><option value="team">Team</option></select></label></div>}
     {rows.length ? <table className="ptable"><thead><tr>{head('name', 'Player', 'opt')}{head('team', 'Team', 'opt')}{STATS.map(k => head(k, k.toUpperCase()))}{head('total', 'Total')}<th scope="col" className="opt">Boost</th></tr></thead>
       <tbody>{rows.slice(0, n).map(p => { const why = blocked?.get(p.id), b = line.get(p.id)!.text; return <tr key={p.id} className={why ? 'blocked' : ''}>
         <th scope="row"><button type="button" onClick={() => onOpen(p)}><span className="pname"><strong>{p.name}</strong><small>{p.pos}<span className="only-small">, <TeamText n={teamName(p)} /></span></small></span></button></th><td className="opt"><TeamText n={teamName(p)} /></td>

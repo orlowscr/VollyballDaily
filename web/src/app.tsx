@@ -46,6 +46,8 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { error:
   state = { error: null as Error | null, path: this.props.path };
   static getDerivedStateFromError(error: Error) { return { error }; }
   static getDerivedStateFromProps(p: { path: string }, s: { path: string }) { return p.path === s.path ? null : { error: null, path: p.path }; }
+  /** After an update an open tab can ask for a page file that is gone. Load the new version, once. */
+  componentDidCatch(e: Error) { if (!/dynamically imported|module script|Unable to preload/i.test(e.message)) return; try { const k = 'fresh', at = Number(sessionStorage.getItem(k)); if (Date.now() - at > 20000) { sessionStorage.setItem(k, String(Date.now())); location.reload(); } } catch { /* private window */ } }
   render() { return this.state.error ? <div className="page"><Failure what="this page" error={this.state.error} retry={() => location.reload()} /></div> : this.props.children; }
 }
 const NAV: { to: string; name: string; also: string[] }[] = [

@@ -7,7 +7,7 @@ import { ATTRS, bestFive, bestFormation, bestTactic, BY_ID, COLORS, FORMATIONS, 
 export const MODES = ['draft', 'auction', 'spin', 'create', 'dream'] as const;
 export type ModeId = typeof MODES[number];
 export const CFG = { teams: 8, auction: { rivals: 5, budget: 100, step: 2 }, create: { rerolls: 2, offers: 3 }, dream: { deal: 4, rerolls: 3 }, points: { win: 5, champion: 100, runnerUp: 60, semi: 35, groups: 10, league: 10 } as Record<string, number> };
-export const DREAM_SLOTS: Pos[] = ['ST', 'WG', 'AM', 'DF', 'DF'];
+export const DREAM_SLOTS: Pos[] = ['FWD', 'FWD', 'MID', 'DEF', 'DEF'];
 /** Made-up clubs for the computer teams. */
 const CLUBS: [string, string][] = [['Harbor City', '#22B8CF'], ['Red Kites', '#E5484D'], ['Iron Vale', '#A3ADBD'], ['North Star', '#F5B83D'], ['Greenfield Nine', '#30A46C'], ['Violet Union', '#A875F0'], ['Sundown SC', '#F97316'], ['Coral Bay', '#FF8FA3'], ['Silver Coast', '#DDE5EE']];
 export const USER = 'user';
@@ -175,9 +175,9 @@ export function build(h: NonNullable<State['hero']>, id: string): Player {
 /** The computer's own player: the same six spins and two rerolls, taking the most useful attribute each time. */
 function botHero(id: string, rng: Rng): Player {
   const pos = rng.pick(POSITIONS), h: NonNullable<State['hero']> = { name: '', nationality: rng.pick(NATIONS.filter(n => n !== 'Unconfirmed')), pos, taken: [] }, seen: string[] = []; let re = CFG.create.rerolls;
-  const good = (p: Player) => ATTRS.filter(k => !h.taken.some(t => t.attr === k)).map(k => ({ k, v: (p.attr[k] - 80) * WEIGHTS[pos][k] })).sort((a, b) => b.v - a.v)[0]!;
+  const good = (p: Player) => ATTRS.filter(k => !h.taken.some(t => t.attr === k)).map(k => ({ k, v: (p.attr[k] - 80) * Math.max(...WEIGHTS[pos].map(w => w[k])) })).sort((a, b) => b.v - a.v)[0]!;
   while (h.taken.length < 6) { let from = heroSpin(seen, rng); if (re && good(BY_ID.get(from)!).v < .3) { re--; from = heroSpin(seen, rng); } const k = good(BY_ID.get(from)!).k; h.taken.push({ attr: k, from, value: BY_ID.get(from)!.attr[k] }); }
-  h.name = `New ${POS_NAME[pos].split(' ').at(-1)}`; return build(h, id);
+  h.name = `New ${POS_NAME[pos]}`; return build(h, id);
 }
 const clubLevel = (g: string) => rate({ players: bestFive(g), formation: '2-1-2' }).overall;
 export const slotNames = (f: Formation) => slotsOf(f).map(p => POS_NAME[p]);

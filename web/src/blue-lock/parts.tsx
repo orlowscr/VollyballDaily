@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ATTR_NAME, ATTRS, BY_ID, chemistry, COLORS, fit, FORMATION_IDS, FORMATIONS, GROUPS, groupName, linksOf, nationality, NATIONS, overall, PLAYERS, POS_NAME, POSITIONS, rate, slotsOf, TACTIC_IDS, TACTICS, tier, TRAIT, type Attr, type Formation, type Player, type Pos, type Side, type TacticId } from '../../../universes/blue-lock/rules.ts';
 import { MODES, type ModeId } from '../../../universes/blue-lock/modes.ts';
 import { plain } from '../plain.ts';
-import { Dialog, Face as Square, plural, setTeamColors, Tabs, TeamText, useMore, You } from '../ui.tsx';
+import { PosTeam, Dialog, Face as Square, plural, setTeamColors, Tabs, TeamText, useMore, You } from '../ui.tsx';
 
 setTeamColors(GROUPS.map(g => [g.name, g.color]));
 export { MODES };
@@ -12,7 +12,7 @@ export const MODE: Record<ModeId, { name: string; line: string }> = {
   draft: { name: 'Draft', line: 'Eight teams pick in turn from one board.' },
   auction: { name: 'Auction', line: 'Outbid five rivals on the same budget.' },
   spin: { name: 'Spin', line: 'Spin for a club, then for one of its players.' },
-  create: { name: 'Create', line: 'Build your own striker, one attribute at a time.' },
+  create: { name: 'Create', line: 'Build your own player, one attribute at a time.' },
   dream: { name: 'Dream Team', line: 'Choose one player for each place from a small deal.' },
 };
 /** A jersey colour made light enough to read as text on navy. */
@@ -46,16 +46,16 @@ export function PlayerDialog({ p, onClose, team = [], children }: { p: Player; o
 /* ---------- browsing ---------- */
 type Sort = 'overall' | 'name' | Attr;
 /** The list to choose from: search, position, nationality, club and order. */
-export function Browser({ players, note, team = [], action, onOpen, mine, start = '' }: { players: Player[]; /** why someone cannot be taken */ note?: (p: Player) => ReactNode; team?: Player[]; /** the button in the opened card */ action?: (p: Player, close: () => void) => ReactNode; onOpen?: (p: Player | null) => void; mine?: Set<string>; /** position shown first */ start?: Pos | '' }) {
+export function Browser({ players, note, team = [], action, onOpen, mine, start = '', simple }: { /** only position and team to choose by, best players first */ simple?: boolean; players: Player[]; /** why someone cannot be taken */ note?: (p: Player) => ReactNode; team?: Player[]; /** the button in the opened card */ action?: (p: Player, close: () => void) => ReactNode; onOpen?: (p: Player | null) => void; mine?: Set<string>; /** position shown first */ start?: Pos | '' }) {
   const [q, setQ] = useState(''), [pos, setPos] = useState<Pos | ''>(start), [nat, setNat] = useState(''), [club, setClub] = useState(''), [sort, setSort] = useState<Sort>('overall'), [open, setOpen] = useState<Player | null>(null);
   const show = (p: Player | null) => { setOpen(p); onOpen?.(p); }, value = (p: Player) => sort === 'overall' || sort === 'name' ? overall(p) : p.attr[sort];
   const rows = useMemo(() => players.filter(p => (!pos || p.pos === pos || p.also.includes(pos)) && (!nat || nationality(p) === nat) && (!club || p.group === club) && plain(p.name).includes(plain(q))).sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : value(b) - value(a) || overall(b) - overall(a) || a.name.localeCompare(b.name)), [players, q, pos, nat, club, sort]);
   const [list, more] = useMore(rows, 30, 'players');
-  return <><div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
+  return <>{simple ? <PosTeam positions={POSITIONS} names={POS_NAME} pos={pos} onPos={setPos} teams={GROUPS.filter(g => players.some(p => p.group === g.id))} team={club} onTeam={setClub} all="All teams" /> : <div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
       <label>Position<select value={pos} onChange={e => setPos(e.target.value as Pos | '')}><option value="">All positions</option>{POSITIONS.map(x => <option key={x} value={x}>{POS_NAME[x]}</option>)}</select></label>
       <label>Nationality<select value={nat} onChange={e => setNat(e.target.value)}><option value="">All</option>{NATIONS.map(x => <option key={x}>{x}</option>)}</select></label>
       <label>Club<select value={club} onChange={e => setClub(e.target.value)}><option value="">All clubs</option>{GROUPS.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-      <label>Sort by<select value={sort} onChange={e => setSort(e.target.value as Sort)}><option value="overall">Overall</option>{ATTRS.map(k => <option key={k} value={k}>{ATTR_NAME[k]}</option>)}<option value="name">Name</option></select></label></div>
+      <label>Sort by<select value={sort} onChange={e => setSort(e.target.value as Sort)}><option value="overall">Overall</option>{ATTRS.map(k => <option key={k} value={k}>{ATTR_NAME[k]}</option>)}<option value="name">Name</option></select></label></div>}
     <p className="fine" role="status">{plural(rows.length, 'player')}. 90 and above is elite and stands out.</p>
     {rows.length ? <><Head /><div className="rows">{list.map(p => <Row key={p.id} p={p} onSelect={show} note={note?.(p)} mine={mine?.has(p.id)} />)}</div>{more}</> : <div className="state"><p>No player matches.</p><button className="btn" onClick={() => { setQ(''); setPos(''); setNat(''); setClub(''); }}>Clear filters</button></div>}
     {open && <PlayerDialog key={open.id} p={open} team={team} onClose={() => show(null)}>{action && <div className="dialog-act">{action(open, () => show(null))}</div>}</PlayerDialog>}</>;
