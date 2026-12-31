@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ATTRS, BY_ID, FORMATIONS, GROUPS, linksOf, nationality, overall, PLAYERS, POSITIONS, TRAIT, WEIGHTS } from '../../universes/blue-lock/rules.ts';
 import { readCatalog } from '../../shared/load-node.ts';
-/** The ratings as supplied. null: marked as an estimate there. */
-const GIVEN = `Alexis Ness -,94,74,71,97,90|Chris Prince 87,80,85,81,78,84|Don Lorenzo 82,84,83,99,87,93|Gin Gagamaru 80,79,87,93,88,84|Hyoma Chigiri 88,88,98,68,80,93|Ikki Niko 76,82,78,84,88,67|Jingo Raichi 82,79,77,90,81,82|Jyubei Aryu 69,68,74,90,76,79|Kenyu Yukimiya 86,88,89,76,77,91|Lavinho 75,78,82,86,81,79|Marc Snuffy 76,82,76,85,81,86|Meguru Bachira -,95,84,68,88,95|Michael Kaiser 98,96,91,74,81,85|Noel Noa 88,86,87,78,88,77|Oliver Aiku 72,76,81,93,83,77|Ranze Kurona -,74,90,75,81,86|Rensuke Kunigami 95,94,65,75,71,75|Reo Mikage 82,86,81,86,89,83|Seishiro Nagi 92,91,86,75,85,86|Shoei Barou 96,95,68,61,68,88|Shuto Sendo 77,84,82,73,76,84|Yoichi Isagi 82,94,77,75,78,70`.split('|').map(l => { const i = l.lastIndexOf(' '); return [l.slice(0, i), l.slice(i + 1).split(',').map(x => x === '-' ? null : +x)] as const; });
+/** The ratings as supplied. null: marked as an estimate there. Isagi, Noa, Lavinho, Prince and Snuffy were raised later at the owner's request. */
+const GIVEN = `Alexis Ness -,94,74,71,97,90|Don Lorenzo 82,84,83,99,87,93|Gin Gagamaru 80,79,87,93,88,84|Hyoma Chigiri 88,88,98,68,80,93|Ikki Niko 76,82,78,84,88,67|Jingo Raichi 82,79,77,90,81,82|Jyubei Aryu 69,68,74,90,76,79|Kenyu Yukimiya 86,88,89,76,77,91|Meguru Bachira -,95,84,68,88,95|Michael Kaiser 98,96,91,74,81,85|Oliver Aiku 72,76,81,93,83,77|Ranze Kurona -,74,90,75,81,86|Rensuke Kunigami 95,94,65,75,71,75|Reo Mikage 82,86,81,86,89,83|Seishiro Nagi 92,91,86,75,85,86|Shoei Barou 96,95,68,61,68,88|Shuto Sendo 77,84,82,73,76,84`.split('|').map(l => { const i = l.lastIndexOf(' '); return [l.slice(0, i), l.slice(i + 1).split(',').map(x => x === '-' ? null : +x)] as const; });
 test('every supplied rating is unchanged and only the open ones are estimated', () => {
-  assert.equal(GIVEN.length, 22);
+  assert.equal(GIVEN.length, 17);
   for (const [name, v] of GIVEN) { const p = PLAYERS.find(x => x.name === name); assert.ok(p, name); ATTRS.forEach((k, i) => { if (v[i] === null) assert.ok(p.estimated.includes(k), `${name} ${k}`); else { assert.equal(p.attr[k], v[i], `${name} ${k}`); assert.ok(!p.estimated.includes(k), `${name} ${k}`); } }); }
   for (const p of PLAYERS) if (!GIVEN.some(g => g[0] === p.name)) assert.equal(p.estimated.length, 6, p.name);
+});
+test('the players the owner asked to raise are where they were asked to be', () => {
+  const at = (id: string) => overall(BY_ID.get(id)!), best = Math.max(...PLAYERS.map(p => overall(p)));
+  assert.ok(at('noel-noa') >= 93 && at('noel-noa') === best); assert.ok(at('yoichi-isagi') >= 88 && at('yoichi-isagi') <= 91); assert.ok(at('lavinho') >= 88 && at('lavinho') <= 90); assert.ok(at('chris-prince') >= 86 && at('chris-prince') <= 89); assert.ok(at('adam-blake') > 89); assert.equal(at('marc-snuffy'), 88);
 });
 test('characters are complete, unique and separate from volleyball', () => {
   const v = readCatalog(), other = new Set([...v.players, ...v.coaches].map(p => p.id));
