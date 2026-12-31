@@ -78,6 +78,7 @@ export type Action =
   | { type: 'coach'; coachId: string }              // draft, auction, dream
   | { type: 'pick'; playerId: string }              // draft, dream
   | { type: 'bid'; amount: number }                 // auction
+  | { type: 'limit'; amount: number }               // auction: bid for the user in the smallest steps, up to this amount
   | { type: 'pass' }                                // auction: let the rivals finish this lot
   | { type: 'sign'; playerId: string }              // auction freeAgents, at the minimum bid
   | { type: 'pull' }                                // spin: school reel

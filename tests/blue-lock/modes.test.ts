@@ -41,3 +41,17 @@ test('illegal actions are refused', () => {
   const p = init('spin', c); assert.throws(() => reduce(p, { type: 'setup', name: '<b>', color: '#3B82F6' }, c)); assert.throws(() => reduce(p, { type: 'setup', name: 'Fine', color: 'red;}' }, c));
 });
 test('the view never shows what is coming', () => { const s = through('auction', 2, x => x.step === 'auction').s, v = JSON.stringify(view(s)); assert.ok(!v.includes('"lots"')); assert.ok(!v.includes('seed')); });
+test('auction: a highest bid ends exactly where single bids would, or at the amount', () => {
+  let won = 0, beaten = 0;
+  for (let i = 0; i < 30; i++) {
+    let s = through('auction', i, x => x.step === 'auction').s;
+    while (s.step === 'auction') {
+      const c = ctx(i), id = s.lot!.id, most = s.me.money! - (4 - s.me.ids.length), max = Math.min(most, 6 + i % 20); for (const amount of [0, most + 1, 1.5, '5', null]) assert.throws(() => reduce(s, { type: 'limit', amount } as Action, c));
+      const o = reduce(s, { type: 'limit', amount: max }, c).state, x = o.last!; assert.equal(x.id, id); assert.ok(x.calls.every((k, n) => !n || k.amount > x.calls[n - 1]!.amount)); assert.ok(x.calls.filter(k => k.team === USER).every(k => k.amount <= max));
+      if (x.team === USER) { won++; assert.ok(x.price! <= max); assert.equal(o.me.prices![id], x.price); let one = s; while (one.step === 'auction' && one.lot!.id === id && one.lot!.price + 2 <= max) one = reduce(one, { type: 'bid' }, c).state; if (one.me.ids.includes(id)) assert.equal(one.me.prices![id], x.price); s = o; }
+      else { beaten++; assert.equal(x.team, undefined); assert.equal(o.lot!.id, id); assert.ok(o.lot!.price >= max); s = reduce(o, { type: 'pass' }, c).state; }
+      assert.ok(s.me.money! >= 5 - s.me.ids.length || s.me.ids.length === 5);
+    }
+  }
+  assert.ok(won > 20 && beaten > 20, `won ${won}, beaten ${beaten}`);
+});

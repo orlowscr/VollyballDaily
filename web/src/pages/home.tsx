@@ -28,6 +28,7 @@ export default function Home() {
     <header className="page-head"><div><h1 tabIndex={-1}>Play</h1><p className="lead">Your first run in each mode every day is ranked. Play as many as you like.</p></div>
       <div className="panel as"><Initials name={name} size={48} /><div className="grow"><span className="label">Playing as</span><strong>{name}</strong><small>{me && !me.guest ? `Streak ${me.streak}, ${nf(me.points)} points` : 'Guests are not ranked'}</small></div>
         {(!me || me.guest) && <Link className={saved ? 'btn' : 'btn primary'} to="/signup">Sign up</Link>}</div></header>
+    <div className="panel item resume feature"><div className="grow"><h2>Friendly match</h2><p className="muted">Build both teams yourself, choose the coaches and gameplans and watch them play.</p></div><Link className="btn" to="/friendly">Build two teams</Link></div>
     <div className="today"><h2>Today</h2><span className="fine">{played} of {MODES.length} modes played</span><span className="ticks" aria-hidden="true">{MODES.map((m, i) => <i key={m} className={i < played ? 'on' : ''} />)}</span></div>
     {saved && <div className="panel item resume"><div className="grow"><span className="label">Unfinished run</span><strong>{MODE[saved].name}</strong></div><Link className="btn primary" to={`/run/${today![saved].activeRunId}`}>Continue</Link></div>}
     <ul className="rows modes">{MODES.map(m => { const run = today?.[m].activeRunId;

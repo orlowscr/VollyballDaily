@@ -7,10 +7,10 @@ import { arrange, ATTR_NAME, ATTRS, bestFive, BY_ID, chemistry, COLORS, fit, GRO
 import { ApiError, get, message, post } from '../api.ts';
 import { Bracket, fillRounds, type BracketRound, type BracketSide } from '../bracket.tsx';
 import { DraftRoom, RoomTeamList, type RoomPick } from '../draftroom.tsx';
-import { ActBar, Frame, Reel } from '../modes/shared.tsx';
+import { ActBar, callPace, Climb, Frame, LimitBid, Reel } from '../modes/shared.tsx';
 import { Wheel } from '../modes/spin.tsx';
 import { Link, navigate } from '../router.tsx';
-import { Choice, Dialog, Empty, Failure, Loading, Note, plural, Reveal, Section, setTeamColors, TeamText, You } from '../ui.tsx';
+import { Choice, Dialog, Empty, Failure, Loading, Note, plural, reducedMotion, Reveal, Section, setTeamColors, TeamText, wait, You } from '../ui.tsx';
 import { Attrs, Browser, byIds, Chemistry, Club, Compare, Face, Five, Formation5, Kit, MODE, Name, PlayerDialog, readable, Setup, SHORT, useTitle } from './parts.tsx';
 
 interface Api { run: RunView; v: View; busy: boolean; act: (a: Action) => Promise<ActionResponse | null>; send: (a: Action) => Promise<ActionResponse | null>; commit: (r: RunView) => void }
@@ -68,11 +68,22 @@ function Draft({ v, act, busy }: Api) {
 }
 const hints = (p: Player) => [POS_NAME[p.pos], <TeamText n={groupName(p)} />];
 function Lot({ p }: { p: Player }) { return <div className="panel lot"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><Attrs p={p} big /><p className="fine">{p.style}</p></div>; }
-function Auction({ v, act, busy }: Api) {
-  const lot = v.lot!, p = BY_ID.get(lot.id)!, list = squad(v, v.me), next = lot.price ? lot.price + CFG.auction.step : 1, max = v.me.money! - (4 - v.me.ids.length), last = v.sold!.at(-1), leader = lot.leader && entry(v, lot.leader);
+function Auction({ v, send, commit, busy: sending }: Api) {
+  const [call, setCall] = useState<{ price: number; leader?: string; over?: boolean } | null>(null), [top, setTop] = useState<{ id: string; amount: number } | null>(null), live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const go = async (a: { type: 'bid' | 'pass' } | { type: 'limit'; amount: number }) => {
+    if (call) return; setTop(a.type === 'limit' ? { id: v.lot!.id, amount: a.amount } : null); const r = await send(a); if (!r) return setTop(null); const x = r.run.view.last;
+    if (x && !reducedMotion()) {
+      const pace = callPace(x.calls.length); for (const c of x.calls) { if (!live.current) return; setCall({ price: c.amount, leader: c.team }); await wait(pace); }
+      if (x.team !== undefined && live.current) { setCall({ price: x.price!, leader: x.team ?? undefined, over: true }); await wait(x.team === USER ? 1200 : 700); }
+    }
+    if (live.current) { setCall(null); commit(r.run); }
+  };
+  const busy = sending || !!call, lot = call ? { id: v.lot!.id, price: call.price, leader: call.leader } : v.lot!, passed = !call && top?.id === lot.id && lot.price >= top.amount ? top.amount : undefined;
+  const p = BY_ID.get(lot.id)!, list = squad(v, v.me), next = v.lot!.price ? v.lot!.price + CFG.auction.step : 1, max = v.me.money! - (4 - v.me.ids.length), last = v.sold!.at(-1), leader = lot.leader && entry(v, lot.leader);
   return <Frame title={`Lot ${v.sold!.length + 1}`} help={`You have ${v.me.money} credits for ${plural(5 - list.length, 'more player')}.`} side={<><h2>Budgets</h2><ul className="rows budgets">{entries(v).map(e => <li key={e.id} className={(lot.leader === e.id ? 'high' : '') + (e.id === USER ? ' mine' : '')}><span><Club name={e.name} color={e.color} you={e.id === USER} /></span><small>{e.ids.length} of 5</small><b>{e.money}</b></li>)}</ul><Mine v={v} prices /></>}>
-    <Reveal key={p.id} at={600} hints={hints(p)} star={overall(p) >= 90}><Lot p={p} /></Reveal><div className="bid"><p className="fine">{gain(list, p)}</p><p className="price" aria-live="polite"><span className="label">Current bid</span><b>{lot.price || 'From 1'}</b><span className="muted">{leader ? <Club name={leader.name} color={leader.color} /> : 'No bid yet'}</span></p>{(v.log?.length ?? 0) > 1 && <p className="fine">{v.log!.slice(-4).map(l => `${l.team === USER ? 'You' : entry(v, l.team).name} ${l.amount}`).join(', ')}</p>}
-      <div className="bid-main"><button className="btn primary big" disabled={busy || next > max} onClick={() => act({ type: 'bid' })}>Bid {next}</button><button className="btn big" disabled={busy} onClick={() => act({ type: 'pass' })}>Pass</button></div>{next > max && <p className="fine">You must keep one credit for each place you still have to fill.</p>}</div>
+    <Reveal key={p.id} at={600} hints={hints(p)} star={overall(p) >= 90}><Lot p={p} /></Reveal><div className="bid"><p className="fine">{gain(list, p)}</p><p className="price" aria-live="polite"><span className="label">{call?.over ? 'Final price' : 'Current bid'}</span><b key={lot.price} className="tick">{lot.price || (call?.over ? '–' : 'From 1')}</b><span className={lot.leader === USER ? 'you' : 'muted'}>{call?.over ? !leader ? 'Not sold' : lot.leader === USER ? `You win ${p.name}` : <>Sold to <Club name={leader.name} color={leader.color} /></> : lot.leader === USER ? 'You' : leader ? <Club name={leader.name} color={leader.color} /> : 'No bid yet'}</span></p>{call && top && <Climb price={lot.price} limit={top.amount} />}{!call && (v.log?.length ?? 0) > 1 && <p className="fine">{v.log!.slice(-4).map(l => `${l.team === USER ? 'You' : entry(v, l.team).name} ${l.amount}`).join(', ')}</p>}
+      <div className="bid-main"><button className="btn primary big" disabled={busy || next > max} onClick={() => go({ type: 'bid' })}>Bid {next}</button><button className="btn big" disabled={busy} onClick={() => go({ type: 'pass' })}>Pass</button></div>{next > max ? <p className="fine">You must keep one credit for each place you still have to fill.</p> : <LimitBid key={lot.id} min={next} max={max} busy={busy} passed={passed} onBid={amount => void go({ type: 'limit', amount })} />}</div>
     {last && <p className="fine more" role="status">Last lot: {BY_ID.get(last.id)!.name}, {last.team ? <>{last.team === USER ? 'you' : <Club name={entry(v, last.team).name} color={entry(v, last.team).color} />} for {last.price}</> : 'not sold'}.</p>}
     <details className="fold"><summary>Sold ({v.sold!.filter(s => s.team).length})</summary><ul className="rows sold">{[...v.sold!].reverse().filter(s => s.team).map(s => <li key={s.id}><Name p={BY_ID.get(s.id)!} /><span><Club name={entry(v, s.team!).name} color={entry(v, s.team!).color} you={s.team === USER} /></span><b>{s.price}</b></li>)}</ul></details></Frame>;
 }

@@ -45,10 +45,11 @@ export function Squad({ v, active }: { v: SquadView; active?: string }) {
 
 const COURT: Slot[] = ['OPP', 'MB1', 'OH1', 'OH2', 'MB2', 'S', 'SUB'];
 /** Your team as it stands on court: front row, back row, substitute. Tapping a player opens him. */
-export function Court({ lineup, active, captainId, aceId }: { lineup: LineupPlayer[]; active?: string; captainId?: string; aceId?: string }) {
+export function Court({ lineup, active, captainId, aceId, onSlot }: { /** makes every place a button, open ones too */ onSlot?: (s: Slot) => void; lineup: LineupPlayer[]; active?: string; captainId?: string; aceId?: string }) {
   const [open, setOpen] = useState<Player | null>(null);
   return <div className="team-court">{COURT.map(s => { const l = lineup.find(x => x.slot === s), role = s === 'SUB' ? 'Sub' : slotPos(s)!, p = l?.player, marks = p ? [s === 'SUB' && p.pos, p.id === captainId && 'captain', p.id === aceId && 'ace'].filter(Boolean).join(', ') : '';
-    return p ? <button key={s} type="button" className={'cell cell-' + s} onClick={() => setOpen(p)}><Headshot player={p} size={44} /><span className="label">{role}{marks && <i>, {marks}</i>}</span><strong>{p.name}</strong><small><TeamText n={school(p.schoolId)?.short ?? teamName(p)} /></small></button>
+    return p ? <button key={s} type="button" className={'cell cell-' + s} onClick={() => onSlot ? onSlot(s) : setOpen(p)}><Headshot player={p} size={44} /><span className="label">{role}{marks && <i>, {marks}</i>}</span><strong>{p.name}</strong><small><TeamText n={school(p.schoolId)?.short ?? teamName(p)} /></small></button>
+      : onSlot ? <button key={s} type="button" className={'cell cell-' + s} onClick={() => onSlot(s)} aria-label={`Choose a ${s === 'SUB' ? 'substitute' : POS[slotPos(s)!].toLowerCase()}`}><span className="face plus" aria-hidden="true">+</span><span className="label">{role}</span><span className="muted">Choose</span></button>
       : <div key={s} className={`cell cell-${s}${active === s ? ' now' : ''}`}><span className="label">{role}</span><span className="muted">{active === s ? 'Choosing' : 'Empty'}</span></div>; })}
     {open && <PlayerDialog player={open} teammates={teammatesIn(open, lineup.map(l => l.player))} onClose={() => setOpen(null)} />}</div>;
 }
@@ -77,7 +78,7 @@ export function PlayerTable({ players, lineup, coachId, blocked, onOpen, simple 
   const by = (s: Sort) => { if (s === sort) setAsc(!asc); else { setSort(s); setAsc(false); } }, words = sort === 'name' || sort === 'team';
   const teams = [...db.schools.values()].filter(s => players.some(p => p.schoolId === s.id));
   const head = (s: Sort, label: string, cls = 'num opt') => simple ? <th key={s} scope="col" className={cls}>{label}</th> : <th key={s} scope="col" className={cls} aria-sort={s === sort ? asc !== words ? 'ascending' : 'descending' : 'none'}><button type="button" onClick={() => by(s)}>{label}</button></th>;
-  return <>{simple ? <PosTeam positions={POSITIONS} names={POS} pos={pos} onPos={setPos} teams={teams} team={team} onTeam={setTeam} all="All teams" /> : <div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
+  return <>{simple ? <PosTeam positions={POSITIONS.filter(k => players.some(p => p.pos === k))} names={POS} pos={pos} onPos={setPos} teams={teams} team={team} onTeam={setTeam} all="All teams" /> : <div className="filters"><label>Search<input type="search" value={q} onChange={e => setQ(e.target.value)} /></label>
       <label>Position<select value={pos} onChange={e => setPos(e.target.value as Pos | '')}><option value="">All</option>{POSITIONS.map(p => <option key={p} value={p}>{POS[p]}</option>)}</select></label>
       <label>Team<select value={team} onChange={e => setTeam(e.target.value)}><option value="">All</option>{teams.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label>Sort by<select value={sort} onChange={e => { setSort(e.target.value as Sort); setAsc(false); }}><option value="total">Total</option><option value="gain">New boosts</option>{STATS.map(k => <option key={k} value={k}>{STAT[k]}</option>)}<option value="name">Name</option><option value="team">Team</option></select></label></div>}
@@ -103,6 +104,18 @@ export function Built({ t, built, mode, bare }: { t: Pick<TeamSetup, 'lineup'> &
 }
 export const BUILT_HOW: Record<ModeId, string> = { draft: 'Drafted from the same board as you.', auction: 'Bought with the same budget as you.', spin: 'Spun on the same wheels as you.', create: 'Rebuilt one of its own players with the same spins as you.', dream: 'Chosen from deals the same size as yours.' };
 
+/** Names the user's highest bid. The server then bids in the smallest steps, so winning often costs less. */
+export function LimitBid({ min, max, busy, passed, onBid }: { min: number; max: number; busy: boolean; /** the last limit, once others went past it */ passed?: number; onBid: (amount: number) => void }) {
+  const [text, setText] = useState(''), n = Number(text), bad = text !== '' && (n < min || n > max);
+  return <form className="bid-limit" onSubmit={e => { e.preventDefault(); if (text && !bad) { onBid(n); setText(''); } }}>
+    {passed !== undefined && <p className="outbid" role="status">Another team matched or beat your {nf(passed)}. Bid again or pass.</p>}
+    <label htmlFor="limit">Your highest bid</label><div className="row"><input id="limit" inputMode="numeric" autoComplete="off" maxLength={5} placeholder={`${nf(min)} to ${nf(max)}`} value={text} onChange={e => setText(e.target.value.replace(/\D/g, ''))} aria-invalid={bad} aria-describedby="limit-help" /><button className="btn" disabled={busy || !text || bad}>{text && !bad ? `Bid up to ${nf(n)}` : 'Bid up to'}</button></div>
+    <p id="limit-help" className={bad ? 'fine bad' : 'fine'}>{bad ? `Enter ${nf(min)} to ${nf(max)}.` : 'We bid for you in small steps. You pay only what it takes to win.'}</p></form>;
+}
+/** The price climbing towards the user's highest bid while the calls are played back. */
+export const Climb = ({ price, limit }: { price: number; limit: number }) => <div className="countdown climb"><span className="bar"><i style={{ width: `${Math.min(100, price / limit * 100)}%` }} /></span><b>Your top: {nf(limit)}</b></div>;
+/** Milliseconds each call stays on screen: a short bidding war is slow, a long one speeds up, never over about 3 seconds in all. */
+export const callPace = (calls: number) => Math.min(420, 2800 / Math.max(1, calls));
 /** A strip that slides to its last item. The result was already decided by the server. */
 export function Reel<T>({ items, render, onDone, label, ms = 2200 }: { items: T[]; render: (t: T) => ReactNode; onDone: () => void; label: string; ms?: number }) {
   const ref = useRef<HTMLDivElement>(null), done = useRef(onDone), [rest, setRest] = useState(false); done.current = onDone;

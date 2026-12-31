@@ -18,9 +18,10 @@ const TRAITS = {
 } as const;
 type Trait = keyof typeof TRAITS;
 type Log = NonNullable<ActionResponse['log']>;
-interface Lot { playerId: string; high: number; highTeamId: string | null; passed: boolean; deadline: number; history: { teamId: string; amount: number }[] }
+interface Lot { playerId: string; high: number; highTeamId: string | null; passed: boolean; /** the user's highest bid, while the house bids for the user */ limit?: number; deadline: number; history: { teamId: string; amount: number }[] }
 export interface AuctionState extends Base { coachPool: string[]; budgets: Record<string, number>; traits: Record<string, Trait>; lots: string[]; idx: number; lot?: Lot; sold: AuctionView['sold']; unsold: string[] }
 
+const PLAYBACK = 4; // extra seconds after a run of automatic bids, which the page plays back first
 const DEAL = 3; // coaches to choose from
 /** The defensive rival wants a coach who helps defence; the others take the biggest total help. */
 const pickCoach = (deal: Coach[], trait: Trait) => { const v = (c: Coach) => c.effects.reduce((a, e) => a + e.pct * (trait === 'defence' && ['block', 'receive', 'dig'].includes(e.skill) ? 2 : 1), 0); return [...deal].sort((a, b) => v(b) - v(a))[0]!; };
@@ -84,15 +85,18 @@ function advance(s: AuctionState, ctx: Ctx, log: Log) {
       const w = rng.pick(keen), room = w.v - l.high, [a, b, c] = cfg().increments as [number, number, number];
       bid(s, w.id, l.high ? l.high + (room > 160 ? c : room > 60 ? b : a) : Math.max(next, Math.min(w.v, Math.floor(w.v * .4 / 10) * 10)), log);
     }
-    if (canUserBid(s)) { l.deadline = ctx.now + cfg().timerSeconds * 1000; return; }
+    // the last automatic bid is exactly the user's amount, even when that is less than a full step
+    if (l.limit && l.highTeamId !== USER && l.limit > l.high) { bid(s, USER, Math.min(l.limit, minNext(l)), log, true); continue; }
+    const auto = l.limit !== undefined; delete l.limit;
+    if (canUserBid(s)) { l.deadline = ctx.now + (cfg().timerSeconds + (auto ? PLAYBACK : 0)) * 1000; return; }
     if (l.highTeamId) { sign(s, l.highTeamId, p, l.high); log.push({ teamId: l.highTeamId, kind: 'sold', amount: l.high, playerId: p.id }); }
     else { s.unsold.push(p.id); log.push({ teamId: '', kind: 'unsold', playerId: p.id }); }
     s.idx++; s.lot = undefined;
   }
 }
 /** Same checks for everybody: a whole number, high enough, and never more than still fills the roster. */
-function bid(s: AuctionState, teamId: string, amount: number, log: Log) {
-  const l = s.lot!; need(Number.isInteger(amount), 'Bids are whole numbers'); need(amount >= minNext(l), `The next bid must be at least ${minNext(l)}`);
+function bid(s: AuctionState, teamId: string, amount: number, log: Log, last = false) {
+  const l = s.lot!; need(Number.isInteger(amount), 'Bids are whole numbers'); need(last ? amount > l.high : amount >= minNext(l), `The next bid must be at least ${minNext(l)}`);
   need(amount <= maxBid(s, teamId), `You may bid at most ${maxBid(s, teamId)} and still fill your roster`); l.high = amount; l.highTeamId = teamId; l.history.push({ teamId, amount }); log.push({ teamId, kind: 'bid', amount, playerId: l.playerId }); }
 function sign(s: AuctionState, id: string, p: Player, price: number) {
   const r = s.rivals.find(x => x.id === id); signPlayer(r ?? s, r?.built ?? s.steps, p, price); s.budgets[id]! -= price; s.sold.push({ playerId: p.id, teamId: id, price });
@@ -127,10 +131,12 @@ export const auction: Mode<AuctionState> = {
       s.lots = buildLots(cfg().rivals + 1, cfg().extraLots, rng); s.step = 'auction'; const log: Log = []; advance(s, ctx, log); return { log };
     }
     if (s.step === 'auction') {
-      if (a.type !== 'bid' && a.type !== 'pass') return wrongStep(s);
+      if (a.type !== 'bid' && a.type !== 'limit' && a.type !== 'pass') return wrongStep(s);
       const l = s.lot!, log: Log = [], late = ctx.now > l.deadline + cfg().graceSeconds * 1000;
       if (a.type === 'bid' && !late) {
         bid(s, USER, a.amount, log);
+      } else if (a.type === 'limit' && !late) {
+        need(Number.isInteger(a.amount) && a.amount >= minNext(l) && a.amount <= maxBid(s, USER), `Enter a whole number from ${minNext(l)} to ${maxBid(s, USER)}`); l.limit = a.amount; bid(s, USER, minNext(l), log);
       } else { l.passed = true; log.push({ teamId: USER, kind: 'pass', playerId: l.playerId }); }
       advance(s, ctx, log); return { log };
     }

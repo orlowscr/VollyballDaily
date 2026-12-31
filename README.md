@@ -34,6 +34,10 @@ In every mode your opponents build their teams by the same rules and limits, and
 
 **Skip to playoffs** plays your qualifying matches for you, and **Sim playoffs** plays the rest. The bracket stays on the page during the playoffs and after the run. Your own team carries a "You" tag everywhere.
 
+**Friendly match** lets you build both teams yourself, with coach, gameplan, captain and ace, and watch them play over three or five sets. It is never ranked.
+
+In an auction you can name your **highest bid**. The game then bids for you in the smallest steps, so you pay only what it takes, and stops at your amount. This works in Blue Lock too.
+
 Play as many runs as you like. With an account, the first run you **start** each day in each mode counts for the leaderboard. Guest runs are never ranked.
 
 ## Blue Lock

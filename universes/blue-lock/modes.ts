@@ -18,13 +18,14 @@ export interface State {
   mode: ModeId; step: Step; n: number; me: Entry; rivals: Entry[];
   /** draft: who picks, in snake order */ order?: string[]; picks?: { n: number; team: string; id: string }[];
   lots?: string[]; lot?: { id: string; price: number; leader?: string }; sold?: { id: string; team: string | null; price: number }[]; log?: { team: string; amount: number }[];
+  /** auction: what the latest action did, for the page to play back. No team: the lot is still open. */ last?: { id: string; calls: { team: string; amount: number }[]; team?: string | null; price?: number };
   pulled?: { group: string; reel: string[] }; wheel?: string[]; landed?: string;
   hero?: { name: string; nationality: string; pos: Pos; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[];
   deal?: string[]; seen?: string[];
   cup?: Cup; matchIds: string[]; wins: number; result?: Result;
 }
 export type Action =
-  | { type: 'setup'; name: string; color: string } | { type: 'pick'; id: string } | { type: 'bid' } | { type: 'pass' } | { type: 'sign'; id: string } | { type: 'pull' } | { type: 'spin' } | { type: 'reroll' }
+  | { type: 'setup'; name: string; color: string } | { type: 'pick'; id: string } | { type: 'bid' } | { type: 'limit'; amount: number } | { type: 'pass' } | { type: 'sign'; id: string } | { type: 'pull' } | { type: 'spin' } | { type: 'reroll' }
   | { type: 'hero'; name: string; nationality: string; pos: Pos } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
   | { type: 'team'; ids: string[]; formation: Formation; tactic: TacticId } | { type: 'play' } | { type: 'skip'; to: 'playoffs' | 'end' } | { type: 'abandon' };
 export interface Played { id: string; stage: string; side: 0 | 1; match: Match }
@@ -145,12 +146,16 @@ function nextLot(s: State) {
 }
 function auction(s: State, a: Action, c: Ctx) {
   const lot = s.lot!, p = BY_ID.get(lot.id)!, rivals = () => s.rivals.map(e => ({ e, m: limit(s, e, p, c) })).filter(x => x.m > 0).sort((x, y) => y.m - x.m);
-  const sell = (e: Entry | undefined, price: number) => { s.sold!.push({ id: p.id, team: e?.id ?? null, price }); if (e) { e.ids.push(p.id); e.money! -= price; e.prices![p.id] = price; } else s.lots!.push(p.id); };
-  if (a.type === 'bid') {
-    const price = lot.price ? lot.price + CFG.auction.step : 1; need(price <= s.me.money! - (4 - s.me.ids.length), 'Keep one credit for each place you still have to fill'); need(lot.leader !== USER, 'You already lead');
-    lot.price = price; lot.leader = USER; s.log!.push({ team: USER, amount: price }); const top = rivals()[0], reply = price + CFG.auction.step;
-    if (top && top.m >= reply) { lot.price = reply; lot.leader = top.e.id; s.log!.push({ team: top.e.id, amount: reply }); return; }
-    sell(s.me, price);
+  const last: NonNullable<State['last']> = s.last = { id: lot.id, calls: [] }, call = (team: string, amount: number) => { lot.price = amount; lot.leader = team; s.log!.push({ team, amount }); last.calls.push({ team, amount }); };
+  const sell = (e: Entry | undefined, price: number) => { last.team = e?.id ?? null; last.price = price; s.sold!.push({ id: p.id, team: e?.id ?? null, price }); if (e) { e.ids.push(p.id); e.money! -= price; e.prices![p.id] = price; } else s.lots!.push(p.id); };
+  if (a.type === 'bid' || a.type === 'limit') { // a limit bids for the user in the usual steps, and last with exactly that amount
+    const step = CFG.auction.step, next = lot.price ? lot.price + step : 1, most = s.me.money! - (4 - s.me.ids.length); need(next <= most, 'Keep one credit for each place you still have to fill'); need(lot.leader !== USER, 'You already lead');
+    const max = a.type === 'bid' ? next : a.amount; need(Number.isInteger(max) && max >= next && max <= most, `Enter a whole number from ${next} to ${most}`); const top = rivals()[0];
+    for (;;) {
+      const price = Math.min(max, lot.price ? lot.price + step : 1); if (price <= lot.price) return; call(USER, price);
+      if (!top || top.m < price + step) break; call(top.e.id, price + step);
+    }
+    sell(s.me, lot.price);
   } else if (a.type === 'pass') {
     const r = rivals(), top = lot.leader ? s.rivals.find(e => e.id === lot.leader) : r[0]?.e; if (!top) sell(undefined, 0); else { const other = r.find(x => x.e !== top)?.m ?? 0, own = r.find(x => x.e === top)?.m ?? lot.price; sell(top, Math.max(lot.price, 1, Math.min(own, other ? other + 1 : 1))); }
   } else return never(s);

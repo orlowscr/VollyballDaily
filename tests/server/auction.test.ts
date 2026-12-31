@@ -40,3 +40,18 @@ test('passing everything still ends with a full roster from free agents', async 
   assert.equal(run.step, 'freeAgents'); assert.equal(view(run).lineup.length, 0); await me.fails(run, { type: 'sign', playerId: view(run).sold[0]!.playerId });
   run = await playThrough(me, run, { stop: r => r.step === 'lineup' }); assert.equal(view(run).budget, 930); assert.deepEqual(lineupErrors(view(run).lineup), []);
 });
+test('a highest bid climbs in small steps, stops at the amount, or wins for less', async () => {
+  let won = 0, beaten = 0, cheaper = 0;
+  for (let i = 0; i < 6; i++) {
+    let run = await open();
+    while (run.step === 'auction') {
+      const v = view(run), l = v.lot!, top = Math.min(v.maxBid, Math.max(l.minNext, 130 + 40 * (i % 3))); for (const amount of [l.minNext - 1, v.maxBid + 1, 1.5, '200', null]) await me.fails(run, { type: 'limit', amount });
+      const res = await me.act(run, { type: 'limit', amount: top }), calls = res.log!.filter(c => c.playerId === l.playerId), bids = calls.filter(c => c.kind === 'bid'), mine = bids.filter(c => c.teamId === v.userTeamId), sold = calls.find(c => c.kind === 'sold'), now = view(res.run);
+      assert.ok(mine.length && mine.every(c => c.amount! <= top)); bids.reduce((a, c) => { assert.ok(c.amount! > a, 'the price only rises'); return c.amount!; }, l.high); checkMoney(now);
+      if (sold?.teamId === v.userTeamId) { won++; assert.ok(sold.amount! <= top); if (sold.amount! < top) cheaper++; } else { beaten++; assert.ok(Math.max(...bids.map(c => c.amount!)) >= top, 'never lost below the amount'); if (!sold) { assert.equal(now.lot!.playerId, l.playerId); assert.equal(Date.parse(now.lot!.deadline), app.time.now + 19_000); } }
+      run = res.run; if (run.step === 'auction' && view(run).lot!.playerId === l.playerId) run = (await me.act(run, { type: 'pass' })).run;
+    }
+    await me.act(run, { type: 'abandon' });
+  }
+  assert.ok(won > 5 && beaten > 5 && cheaper > 2, `won ${won}, beaten ${beaten}, cheaper ${cheaper}`);
+});
