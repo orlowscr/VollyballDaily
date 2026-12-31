@@ -421,3 +421,17 @@ dialog.wide .board { margin: 0; }
   .bl .controls .choice { grid-row: 1; } .bl .controls .btn { grid-column: span 1 !important; } .bl .controls { grid-template-columns: 1fr 1fr 1fr; }
   .calls { padding: 0 12px; } .calls ol { height: 200px; }
 }
+
+/* ---------- a new player, covered for a moment ---------- */
+.reveal { position: relative; display: grid; min-width: 0; }
+.reveal > :first-child { min-width: 0; animation: unveil .3s ease-out var(--at) backwards; }
+.veil { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; overflow: hidden; visibility: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); cursor: pointer; animation: lift .26s ease-in var(--at) both; }
+.veil b { font-size: 44px; font-weight: 800; font-stretch: 115%; color: var(--accent); animation: beat .5s ease-in-out 3; }
+.veil span { grid-area: 1 / 1; padding: 12px; font-size: 24px; font-weight: 800; font-stretch: 115%; text-align: center; opacity: 0; animation: hint 1s ease-out; }
+.reveal.star::after { content: ''; position: absolute; inset: -1px; border-radius: var(--r); pointer-events: none; opacity: 0; box-shadow: 0 0 0 2px var(--accent), 0 0 28px var(--accent); animation: glow .9s ease-out var(--at); }
+.reveal.open > :first-child, .reveal.open::after { animation-delay: 0s; }
+@keyframes lift { from { visibility: visible; transform: perspective(700px) rotateY(0); } to { visibility: hidden; opacity: .2; transform: perspective(700px) rotateY(-88deg); } }
+@keyframes unveil { from { opacity: 0; transform: scale(.96); } }
+@keyframes beat { 50% { transform: scale(1.18); } }
+@keyframes hint { 0% { opacity: 0; transform: translateY(10px); } 18%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes glow { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }

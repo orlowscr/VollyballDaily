@@ -18,6 +18,8 @@ export const pct = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${(Math.ab
 export const nf = (n: number) => n.toLocaleString('en-US');
 export const plural = (n: number, one: string, many = one + 's') => `${nf(n)} ${n === 1 ? one : many}`;
 export const day = (iso: string) => { const d = new Date(iso.length === 10 ? iso + 'T12:00:00' : iso); return Number.isNaN(+d) ? iso : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+/** Totals from here up count as a star when a card is revealed. */
+export const STAR = 23;
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -109,6 +111,15 @@ export function Choice<T extends string>({ label, value, options, onChange, disa
 export function PosTeam<P extends string>({ positions, names, pos, onPos, teams, team, onTeam, all }: { positions: readonly P[]; names: Record<P, string>; pos: P | ''; onPos: (p: P | '') => void; teams: { id: string; name: string }[]; team: string; onTeam: (id: string) => void; all: string }) {
   return <div className="pos-team"><div className="choice" role="group" aria-label="Position"><button type="button" aria-pressed={pos === ''} onClick={() => onPos('')}>All</button>{positions.map(p => <button key={p} type="button" aria-pressed={p === pos} aria-label={`${p}, ${names[p]}`} title={names[p]} onClick={() => onPos(p)}>{p}</button>)}</div>
     <label>Team<select value={team} onChange={e => onTeam(e.target.value)}><option value="">{all}</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></div>;
+}
+/**
+ * A new player stays covered for a moment: a hint or two, then the card. Give it the player's id as key.
+ * `at` is when the cover lifts, in milliseconds. A tap lifts it at once, and reduced motion shows no cover at all.
+ */
+export function Reveal({ at, hints = [], star, children }: { at: number; hints?: ReactNode[]; /** one of the best: a short glow */ star?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false), each = hints.length ? at / hints.length : at;
+  return <div className={'reveal' + (star ? ' star' : '') + (open ? ' open' : '')} style={{ '--at': at + 'ms' } as React.CSSProperties}>{children}
+    {!open && <div className="veil" aria-hidden="true" onClick={() => setOpen(true)}>{hints.length ? hints.map((h, i) => <span key={i} style={{ animationDuration: each + 60 + 'ms', animationDelay: i * each + 'ms' }}>{h}</span>) : <b>?</b>}</div>}</div>;
 }
 /** Runs one action at a time and keeps its error next to the control. */
 export function useAction() {

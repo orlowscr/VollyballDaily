@@ -6,7 +6,7 @@ import { db } from '../../../shared/db.ts';
 import { POSITIONS } from '../../../shared/roster.ts';
 import { serverNow } from '../api.ts';
 import type { RunApi } from '../pages/run.tsx';
-import { Empty, nf, plural, PlayerDialog, PlayerName, POS, reducedMotion, StatRow, teammatesIn, teamName, wait, Headshot, TeamText } from '../ui.tsx';
+import { Reveal, STAR, Empty, nf, plural, PlayerDialog, PlayerName, POS, reducedMotion, StatRow, teammatesIn, teamName, wait, Headshot, TeamText } from '../ui.tsx';
 import { boostLine, Built, CoachChoice, Frame, Gains, PlayerTable, slotNote, Squad, squadOf } from './shared.tsx';
 
 type Log = NonNullable<ActionResponse['log']>[number];
@@ -34,8 +34,8 @@ function Hall({ v, send, commit, busy }: RunApi & { v: AuctionView }) {
   const closed = last?.kind === 'sold' || last?.kind === 'unsold';
   const status = last?.kind === 'sold' ? `Sold to ${last.teamId === v.userTeamId ? 'you' : nameOf(v, last.teamId)}` : last?.kind === 'unsold' ? 'Not sold' : who ? nameOf(v, who) : 'No bid yet';
   return <Frame title={`Lot ${lotNo} of ${l.total}`} help={`You have ${nf(v.budget)}. Open: ${v.openPositions.join(', ')}.`} side={<><h2>Budgets</h2><ul className="rows budgets"><li className={who === v.userTeamId ? 'high' : ''}><span className="you">You</span><small>{v.lineup.length} of 7</small><b>{nf(v.budget)}</b></li>{v.rivals.map(r => <li key={r.id} className={who === r.id ? 'high' : ''}><span><TeamText n={r.name} /></span><small>{r.lineup.length} of 7</small><b>{nf(r.budget)}</b></li>)}</ul><Squad v={v} /></>}>
-    <div className="panel lot"><div className="lot-head"><Headshot player={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS[p.pos]}, <TeamText n={teamName(p)} /></p></div><span className="total">{p.total}</span></div><StatRow stats={p.stats} big />
-      <p className="fine">{boostLine(v.lineup, p, v.coachId) ?? 'No boost with your team yet'}</p></div>
+    <Reveal key={pid} at={600} hints={[POS[p.pos], <TeamText n={teamName(p)} />]} star={p.total >= STAR}><div className="panel lot"><div className="lot-head"><Headshot player={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS[p.pos]}, <TeamText n={teamName(p)} /></p></div><span className="total">{p.total}</span></div><StatRow stats={p.stats} big />
+      <p className="fine">{boostLine(v.lineup, p, v.coachId) ?? 'No boost with your team yet'}</p></div></Reveal>
     <div className="bid"><p className="price" aria-live="polite"><span className="label">{closed ? 'Final price' : 'Current bid'}</span><b>{high ? nf(high) : `From ${db.config.auction.minBid}`}</b><span className={who === v.userTeamId ? 'you' : 'muted'}>{status}</span></p>
       <Countdown key={l.deadline + l.high + l.index} deadline={l.deadline} paused={off} label={closed ? 'Closed' : 'Bidding'} onZero={() => void goRef.current({ type: 'pass' })} />
       {l.canBid ? <><div className="bid-main"><button className="btn primary big" disabled={off} onClick={() => go({ type: 'bid', amount: l.minNext })}>Bid {nf(l.minNext)}</button><button className="btn big" disabled={off} onClick={() => go({ type: 'pass' })}>Pass</button></div>

@@ -26,5 +26,7 @@ Text at least 13px, targets at least 44px, contrast 4.5:1, no looping animation,
 - **You**: your team has the `You` tag and an accent edge wherever teams are listed. On court your half is tinted and your discs are filled; the ball is light.
 - **Blue Lock**: same shapes, sizes and layout. Tokens change to navy, electric blue and cyan, with a soft gradient on primary buttons and the page top.
 
+- **Reveals**: new players in Dream Team, Create and Auction are covered for about a second (`Reveal` in ui.tsx), then shown. A tap skips it, reduced motion has none, and it never loops.
+
 ## Navigation
 Play, Players, Leaderboard, Profile. Home IS Play: the five modes. Players has tabs Players, Teams, Coaches, Boosts, Gameplans. Leaderboard has tabs Leaderboard, Statistics. Staff is removed. Old addresses redirect.
