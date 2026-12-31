@@ -3,8 +3,10 @@ import { AVERAGE } from '../../../shared/body.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, ActionResponse, ModeId, RunView } from '../../../universes/blue-lock/api.ts';
 import { fixtureOf, inPlayoffs, PLACE, STAGE, table, through, type Cup, type Fix } from '../../../universes/blue-lock/cup.ts';
-import { build, CFG, DREAM_SLOTS, USER, type Entry, type View } from '../../../universes/blue-lock/modes.ts';
-import { arrange, ATTR_NAME, ATTRS, bestFive, BY_ID, chemistry, COLORS, fit, GROUP, groupName, nationality, NATIONS, overall, POS_NAME, POSITIONS, rate, slotsOf, TACTICS, type Formation, type Player, type Pos, type TacticId } from '../../../universes/blue-lock/rules.ts';
+import { build, CFG, USER, type Entry, type View } from '../../../universes/blue-lock/modes.ts';
+import { arrange, ATTR_NAME, ATTRS, BY_ID, chemistry, COLORS, fit, GROUP, groupName, nationality, NATIONS, overall, POS_NAME, POSITIONS, rate, slotsOf, TACTICS, type Formation, type Player, type Pos, type TacticId } from '../../../universes/blue-lock/rules.ts';
+import { picks } from '../../../shared/board.ts';
+import { DreamBoard, Rerolls, type Option } from '../dreamboard.tsx';
 import { ApiError, get, message, post } from '../api.ts';
 import { Bracket, fillRounds, type BracketRound, type BracketSide } from '../bracket.tsx';
 import { DraftRoom, RoomTeamList, type RoomPick } from '../draftroom.tsx';
@@ -54,8 +56,12 @@ function Mine({ v, prices }: { v: View; prices?: boolean }) {
   const [open, setOpen] = useState<Player | null>(null), list = squad(v, v.me);
   return <><h2><Club name={v.me.name} color={v.me.color} you /></h2><p className="fine near">{list.length} of 5{list.length > 0 && `, team overall ${rate({ players: list, formation: '2-1-2' }).overall}`}</p><ul className="rows seven">{Array.from({ length: 5 }, (_, i) => { const p = list[i]; return <li key={i}><span className="label">{p?.pos ?? '–'}</span>{p ? <button type="button" onClick={() => setOpen(p)}><Name p={p} /><b>{prices ? v.me.prices?.[p.id] : overall(p)}</b></button> : <span className="muted">Open</span>}</li>; })}</ul><h3>Chemistry</h3><Chemistry list={list} />{open && <PlayerDialog p={open} team={list} onClose={() => setOpen(null)} />}</>;
 }
+/** One Dream Team option as this game shows a player. */
+export function dreamOption(id: string, slot: Pos, team: Player[]): Option | undefined {
+  const x = BY_ID.get(id); return x && { name: x.name, face: <Face p={x} size={40} />, title: <Name p={x} />, total: overall(x), stats: <Attrs p={x} />, star: overall(x) >= 90, note: fit(x, slot) === 1 ? gain(team, x) : `${fit(x, slot) > .9 ? 'Second role' : 'Out of place'} here. ${gain(team, x)}` };
+}
 /** What a player would add, in one line. */
-function gain(team: Player[], p: Player): string {
+export function gain(team: Player[], p: Player): string {
   const now = new Set(chemistry(team).bonuses.map(b => b.name)), add = chemistry([...team, p]).bonuses.filter(b => !now.has(b.name)).map(b => b.name); return add.length ? `Adds: ${add.join(', ')}` : 'No new chemistry with this team';
 }
 const wants = (team: Player[], p: Player) => { const open = slotsOf('2-1-2').filter((_, i) => !arrange(team, '2-1-2')[i]); return open.some(x => fit(p, x) > .9) ? `${POS_NAME[p.pos]}. ` : `${POS_NAME[p.pos]}, a role you already have. `; };
@@ -67,8 +73,8 @@ function Draft({ v, act, busy }: Api) {
     side={<><RoomTeamList count={`${list.length} / 5`} slots={arrange(list, '2-1-2').map((p, i) => { const pos = slotsOf('2-1-2')[i]!; return { key: String(i), code: p?.pos ?? pos, label: POS_NAME[pos], player: p && { name: p.name, from: groupName(p), face: <Face p={p} size={36} />, onOpen: () => setSeen(p) } }; })} /><section className="room-panel"><h2 className="label">Chemistry</h2><Chemistry list={list} /></section></>}
     browse={ready => <Browser simple players={pool} team={list} action={(p, close) => <><span className="muted grow">{ready ? wants(list, p) + gain(list, p) : 'Other teams are still picking.'}</span><button className="btn primary" disabled={busy || !ready} onClick={async () => { if (await act({ type: 'pick', id: p.id })) close(); }}>Draft {p.short}</button></>} />}>{seen && <PlayerDialog p={seen} team={list} onClose={() => setSeen(null)} />}</DraftRoom>;
 }
-const hints = (p: Player) => [POS_NAME[p.pos], <TeamText n={groupName(p)} />];
-function Lot({ p }: { p: Player }) { return <div className="panel lot"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><Attrs p={p} big /><p className="fine">{p.style}</p></div>; }
+export const hints = (p: Player) => [POS_NAME[p.pos], <TeamText n={groupName(p)} />];
+export function Lot({ p }: { p: Player }) { return <div className="panel lot"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><Attrs p={p} big /><p className="fine">{p.style}</p></div>; }
 function Auction({ v, send, commit, busy: sending }: Api) {
   const [call, setCall] = useState<{ price: number; leader?: string; over?: boolean } | null>(null), [top, setTop] = useState<{ id: string; amount: number } | null>(null), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -89,7 +95,7 @@ function Auction({ v, send, commit, busy: sending }: Api) {
     <details className="fold"><summary>Sold ({v.sold!.filter(s => s.team).length})</summary><ul className="rows sold">{[...v.sold!].reverse().filter(s => s.team).map(s => <li key={s.id}><Name p={BY_ID.get(s.id)!} /><span><Club name={entry(v, s.team!).name} color={entry(v, s.team!).color} you={s.team === USER} /></span><b>{s.price}</b></li>)}</ul></details></Frame>;
 }
 function Sign({ v, act, busy }: Api) { const list = squad(v, v.me); return <Frame title="Fill your team" help="The other teams are complete. Sign anyone who is left for one credit." side={<Mine v={v} prices />}><Browser players={byIds(v.pool ?? [])} team={list} action={(p, close) => <><span className="muted grow">{gain(list, p)}</span><button className="btn primary" disabled={busy} onClick={async () => { if (await act({ type: 'sign', id: p.id })) close(); }}>Sign {p.short}</button></>} /></Frame>; }
-const Got = ({ p, note }: { p: Player; note?: ReactNode }) => <div className="got panel stack"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><Attrs p={p} />{note && <p className="fine">{note}</p>}</div>;
+export const Got = ({ p, note }: { p: Player; note?: ReactNode }) => <div className="got panel stack"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><Attrs p={p} />{note && <p className="fine">{note}</p>}</div>;
 function Spin({ v, send, commit, busy }: Api) {
   const [anim, setAnim] = useState<{ kind: 'reel' | 'wheel'; run: RunView } | null>(null), [won, setWon] = useState<Player | null>(null), go = async (type: 'pull' | 'spin') => { const r = await send({ type }); if (!r) return; if (type === 'pull') setWon(null); setAnim({ kind: type === 'pull' ? 'reel' : 'wheel', run: r.run }); };
   const land = () => { if (!anim) return; if (anim.kind === 'wheel') setWon(BY_ID.get(anim.run.view.landed!)!); setAnim(null); commit(anim.run); }, wheel = useMemo(() => byIds(v.wheel ?? []), [v.wheel]), left = 5 - v.me.ids.length, list = squad(v, v.me);
@@ -111,17 +117,20 @@ function Lab({ v, act, busy }: Api) {
 }
 function Offers({ v, act, busy }: Api) {
   const [sel, setSel] = useState<string | null>(null), hero = v.me.hero ?? build(v.hero!, USER);
-  return <Frame title="Choose a club" help={`Three clubs want ${hero.name}. Your four best teammates come with the club.`} side={<><h2>Your player <You /></h2><Got p={hero} />{hero.body && <p className="muted">{bodyLine(hero.body)}</p>}</>}><div className="stack tight">{v.offers!.map(g => { const c = GROUP.get(g)!, five = bestFive(g, hero); return <button key={g} type="button" className={'choice-card' + (sel === g ? ' on' : '')} aria-pressed={sel === g} onClick={() => setSel(g)}><span className="offer-top"><strong><TeamText n={c.name} /></strong><span>{rate({ players: five, formation: '2-1-2' }).overall} <small>overall</small></span></span><span className="fine">With {five.filter(p => p !== hero).map(p => p.name).join(', ')}</span></button>; })}</div>
+  return <Frame title="Choose a club" help={`Three clubs want ${hero.name}. Every club is a new random mix of characters.`} side={<><h2>Your player <You /></h2><Got p={hero} />{hero.body && <p className="muted">{bodyLine(hero.body)}</p>}</>}><div className="stack tight">{v.offers!.map(g => { const c = GROUP.get(g)!, mates = byIds(v.squads?.[g] ?? []); return <button key={g} type="button" className={'choice-card' + (sel === g ? ' on' : '')} aria-pressed={sel === g} onClick={() => setSel(g)}><span className="offer-top"><strong><TeamText n={c.name} /></strong><span>{rate({ players: arrange([hero, ...mates], '2-1-2') as Player[], formation: '2-1-2' }).overall} <small>overall</small></span></span><span className="mates">{mates.map(p => <span key={p.id}><Name p={p} /><b>{overall(p)}</b></span>)}</span></button>; })}</div>
     <ActBar action={<button className="btn primary" disabled={busy || !sel} onClick={() => sel && act({ type: 'offer', group: sel })}>{sel ? `Join ${GROUP.get(sel)!.name}` : 'Join'}</button>}><span className="muted">{sel ? 'Signing is final' : 'Choose an offer'}</span></ActBar></Frame>;
 }
 function Dream({ v, act, busy }: Api) {
-  const list = squad(v, v.me), slot = DREAM_SLOTS[list.length]!, [sel, setSel] = useState<string | null>(null), p = sel && v.deal!.includes(sel) ? BY_ID.get(sel) : undefined;
-  return <Frame title={`Choose your ${POS_NAME[slot].toLowerCase()}`} help={`Place ${list.length + 1} of 5. ${plural(v.rerolls ?? 0, 'reroll')} left.`} side={<Mine v={v} />}><div className="cards four-up">{byIds(v.deal!).map((x, i) => <Reveal key={x.id} at={500 + i * 170} star={overall(x) >= 90}><article className={'pcard' + (sel === x.id ? ' on' : '')}><button type="button" className="pcard-main" aria-pressed={sel === x.id} onClick={() => setSel(x.id)}><Face p={x} size={48} /><Name p={x} /><span className="total">{overall(x)}</span><Attrs p={x} /></button><div className="pcard-more"><p className="fine">{fit(x, slot) === 1 ? gain(list, x) : `${fit(x, slot) > .9 ? 'Second role' : 'Out of place'} here. ${gain(list, x)}`}</p></div></article></Reveal>)}</div>
-    <ActBar action={<button className="btn primary" disabled={busy || !p} onClick={() => p && act({ type: 'pick', id: p.id })}>{p ? `Choose ${p.short}` : 'Choose'}</button>}><button className="btn" disabled={busy || !v.rerolls} onClick={() => act({ type: 'reroll' })}>Reroll</button></ActBar></Frame>;
+  const list = squad(v, v.me), board = v.board ?? [], [open, setOpen] = useState<string | null>(null), p = open ? BY_ID.get(open) : undefined, n = picks(board).length;
+  return <Frame title="Choose your five" help="One player for each place. A reroll swaps only that player." wide>
+    <DreamBoard board={board} label={s => POS_NAME[s as Pos]} option={(id, x) => dreamOption(id, x.slot as Pos, list.filter(q => q.id !== x.pick))} left={v.rerolls ?? 0} busy={busy} onPick={id => act({ type: 'pick', id })} onReroll={id => act({ type: 'reroll', id })} onOpen={setOpen} />
+    <div className="squad-h"><Mine v={v} /></div>
+    <ActBar action={<button className="btn primary" disabled={busy || n < board.length} onClick={() => act({ type: 'confirm' })}>Confirm team</button>}><Rerolls left={v.rerolls ?? 0} chosen={n} of={board.length} /></ActBar>
+    {p && <PlayerDialog p={p} team={list} onClose={() => setOpen(null)} />}</Frame>;
 }
 /* ---------- team, tournament, result ---------- */
 /** Places, formation and tactic. Tap two players to swap them. */
-function Board({ v, onChange }: { v: View; onChange: (t: { ids: string[]; formation: Formation; tactic: TacticId }) => void }) {
+export function Board({ v, onChange }: { v: View; onChange: (t: { ids: string[]; formation: Formation; tactic: TacticId }) => void }) {
   const [ids, setIds] = useState(v.me.ids), [formation, setFormation] = useState(v.me.formation!), [tactic, setTactic] = useState(v.me.tactic!), [sel, setSel] = useState<number | null>(null), list = ids.map(id => squad(v, v.me).find(p => p.id === id)!), r = rate({ players: list, formation });
   useEffect(() => onChange({ ids, formation, tactic }), [ids, formation, tactic]);
   const tap = (i: number) => { if (sel === null) return setSel(i); if (sel !== i) setIds(x => x.map((y, k) => k === i ? x[sel]! : k === sel ? x[i]! : y)); setSel(null); };
@@ -141,7 +150,7 @@ function Tour({ v, act, busy }: Api) {
     <Stages c={c} />{foe && <Section title={<>Next: <TeamName c={c} id={foe.id} /></>}><Compare a={me} b={foe} youA /><Five side={foe} onOpen={setOpen} /></Section>}
     {edit && <Dialog wide title="Change your team" onClose={() => setEdit(false)}><Board v={v} onChange={setTeam} /><div className="dialog-act"><span className="grow" /><button className="btn primary" disabled={busy || !team} onClick={async () => { if (team && await act({ type: 'team', ...team })) setEdit(false); }}>Save</button></div></Dialog>}{open && <PlayerDialog p={open} team={foe?.players} onClose={() => setOpen(null)} />}</Frame>;
 }
-function Stages({ c }: { c: Cup }) {
+export function Stages({ c }: { c: Cup }) {
   const champ = Object.keys(c.places).find(k => c.places[k] === 'champion'), note = (f: Fix) => f.decided ? 'Decided on shots' : f.extra ? 'After extra time' : undefined;
   const round = (stage: 'semi' | 'final', name: string): BracketRound => ({ name, games: c.fixtures.filter(f => f.stage === stage).map(f => ({ key: f.id, note: note(f), now: !f.score, watch: f.matchId && `/match/${f.matchId}`, sides: [f.a, f.b].map((id, i): BracketSide => ({ name: <Club name={side(c, id).name} color={side(c, id).color} />, score: f.score?.[i], won: f.win === id, you: id === USER })) as [BracketSide, BracketSide] })) });
   const mine = [...c.groups.keys()].sort((a, b) => Number(c.groups[b]!.includes(USER)) - Number(c.groups[a]!.includes(USER))), n = through(c);

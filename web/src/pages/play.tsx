@@ -6,6 +6,7 @@ import { post, useLoad } from '../api.ts';
 import { Link, navigate } from '../router.tsx';
 import { MODE, useSession } from '../session.tsx';
 import { Bar, Empty, Failure, Loading, nf, Note, Page, plural, Section, Tabs, useAction } from '../ui.tsx';
+import { OnlineDraft } from '../online/start.tsx';
 import { BoostList } from './boosts.tsx';
 import { CoachList } from './coaches.tsx';
 import { status } from './home.tsx';
@@ -18,8 +19,8 @@ function steps(m: ModeId): [string, string][] {
     draft: [['Choose a team', 'Then hire a coach.'], ['Draft seven', `${c.draft.teams} teams pick in turn from one board.`], lead, ['Groups', 'Four groups of four. Two go through from each.'], ['Rumble', 'Eight teams in one table. Four go through.'], ['Knockout', 'Semi-finals, then a best-of-five final.']],
     auction: [['Choose a coach', 'Every rival has one too.'], ['Bid', `${nf(c.auction.budget)} credits each, against ${c.auction.rivals} rivals.`], ['Fill the gaps', 'Sign free agents for what you still need.'], lead, ['League', 'Everyone plays everyone.'], ['Knockout', 'The top four play for the title.']],
     spin: [['Spin a team', 'The reel picks one for you.'], ['Spin a player', 'He joins your squad. Repeat for all seven.'], ['Land a coach', 'On the wheel, or in a last spin.'], lead, ['Qualifying', 'Two groups of six. Four go through from each.'], ['Knockout', 'Sixteen teams, best of five in the final.']],
-    create: [['Name your player', 'Choose his position.'], ['Spin characters', `${c.create.spins} spins and ${plural(c.create.rerolls, 'reroll')}.`], ['Take a stat', 'One from each character you land on.'], ['Sign with a team', 'Choose from the offers you earn.'], lead, ['Tournament', 'Groups, then a knockout. Rivals build the same way.']],
-    dream: [['Choose a coach', `${c.dream.coachDeal} dealt to you.`], ['Draft seven', `${c.dream.poolSize} players for each position. ${plural(c.dream.rerolls, 'reroll')} in all.`], lead, ['Qualifier', 'Four teams, two go through. One loss is allowed.'], ['Nationals', 'Sixteen teams, straight knockout.'], ['Final', 'Best of five.']],
+    create: [['Name your player', 'Choose his position.'], ['Spin characters', `${c.create.spins} spins and ${plural(c.create.rerolls, 'reroll')}.`], ['Take a stat', 'One from each character you land on.'], ['Sign with a team', 'Three offers, each a new random mix of players.'], lead, ['Tournament', 'Groups, then a knockout. Rivals build the same way.']],
+    dream: [['Choose a coach', `${c.dream.coachDeal} dealt to you.`], ['Choose seven', `${c.dream.poolSize} options for every place, all on one page. ${plural(c.dream.rerolls, 'single reroll')} in all.`], lead, ['Qualifier', 'Four teams, two go through. One loss is allowed.'], ['Nationals', 'Sixteen teams, straight knockout.'], ['Final', 'Best of five.']],
   } satisfies Record<ModeId, [string, string][]>)[m];
 }
 type Tab = 'overview' | 'today' | 'boosts' | 'coaches';
@@ -37,6 +38,7 @@ function Mode({ mode }: { mode: ModeId }) {
   return <div className="page"><title>{`${MODE[mode].name}, RANDYBONYOAH`}</title>
     <header className="intro"><p className="label kicker">Team building</p><h1 tabIndex={-1}>{MODE[mode].name}</h1><p>{MODE[mode].line}<br />Then watch your team play every rally.</p>
       <button className="btn primary" disabled={busy} onClick={start}>{d?.activeRunId ? 'Continue run' : 'Start run'}</button><p className="fine">{will}</p><Note error={error} /></header>
+    {mode === 'draft' && <OnlineDraft game="volleyball" />}
     <Tabs<Tab> label={MODE[mode].name} className="even" value={tab} onChange={setTab} options={[{ id: 'overview', name: 'Overview' }, { id: 'today', name: 'Today' }, { id: 'boosts', name: 'Boosts' }, { id: 'coaches', name: 'Coaches' }]} />
     {tab === 'overview' ? <Overview mode={mode} /> : tab === 'today' ? <Today mode={mode} /> : tab === 'boosts' ? <BoostList /> : <CoachList />}
   </div>;

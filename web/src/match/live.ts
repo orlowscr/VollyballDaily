@@ -12,7 +12,7 @@ export function liveLines(m: MatchResult, upTo: number): Live[] {
 }
 const REASON: Record<string, string> = { kill: 'Kill by', ace: 'Ace by', block: 'Block by', serveError: 'Service error by', attackError: 'Attack error by' };
 export const pointText = (r: Rally, name: (id: string) => string) => { const e = r.events.at(-1)!; return `${REASON[e.r ?? ''] ?? 'Point'} ${e.p ? name(e.p) : ''}`.trim(); };
-export const goal = (m: MatchResult, set: number) => m.bestOf === 5 && set === 4 ? 15 : 25;
+export const goal = (m: MatchResult, set: number) => m.bestOf === 5 && set === 4 ? 15 : m.points ?? 25;
 /** What is at stake at a score, from sets and points already shown. */
 export function stake(m: MatchResult, set: number, score: readonly [number, number], won: readonly [number, number]): { side: Side; match: boolean } | null {
   for (const s of [0, 1] as Side[]) if (score[s] >= goal(m, set) - 1 && score[s] > score[1 - s]!) return { side: s, match: won[s] === (m.bestOf - 1) / 2 }; return null;

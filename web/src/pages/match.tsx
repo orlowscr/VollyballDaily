@@ -5,6 +5,7 @@ import type { MatchResult, PlayerLine, Side } from '../../../shared/types.ts';
 import { rallyLines } from '../../../shared/commentary.ts';
 import { db } from '../../../shared/db.ts';
 import { get, useLoad } from '../api.ts';
+import type { Live } from '../online/live.tsx';
 import { choreograph, key, playerAt, type Timeline, type XY } from '../match/choreo.ts';
 import { hitTest, paint, viewFor, type Token, type View } from '../match/draw.ts';
 import { liveLines, pointText, stake } from '../match/live.ts';
@@ -13,7 +14,14 @@ import { Bonuses } from '../run/lineup.tsx';
 import { Link } from '../router.tsx';
 import { ActiveList, Choice, Empty, Failure, Loading, Page, PlayerRow, plural, reducedMotion, school, Section, Tabs, teamName, Headshot, outOf5, TeamText, You } from '../ui.tsx';
 
-export default function Match({ id }: { id: string }) {
+export default function Match({ id }: { id: string }) { return id.startsWith('r-') ? <RoomMatch id={id} /> : <Stored id={id} />; }
+/** A match from an online draft, watched again at your own pace. */
+function RoomMatch({ id }: { id: string }) {
+  const { data, error, reload } = useLoad<{ code: string; stage: string; log: MatchResult }>(`/rooms/match/${encodeURIComponent(id)}`);
+  if (error) return <Page title="Match">{error.status ? <Empty action={<Link className="btn primary" to="/">Go to Play</Link>}>{error.message}.</Empty> : <Failure what="this match" error={error} retry={reload} />}</Page>;
+  return data ? <Viewer m={data.log} stage={data.stage} back={<Link className="btn" to={`/online/${data.code}`}>Back to the room</Link>} /> : <div className="page"><Loading what="the match" /></div>;
+}
+function Stored({ id }: { id: string }) {
   const { data, error, reload } = useLoad<StoredMatch>(`/matches/${encodeURIComponent(id)}`);
   useEffect(() => { document.title = data ? `${data.result.teams[0].name} against ${data.result.teams[1].name}, RANDYBONYOAH` : 'Match, RANDYBONYOAH'; }, [data]);
   if (error) return <Page title="Match">{error.status === 404 ? <Empty action={<Link className="btn primary" to="/">Choose a mode</Link>}>This match does not exist or is no longer stored.</Empty> : <Failure what="this match" error={error} retry={reload} />}</Page>;
@@ -23,11 +31,11 @@ export default function Match({ id }: { id: string }) {
 type Speed = 'normal' | 'fast' | 'instant';
 interface At { i: number; ev: number }
 const verb = (name: string, one: string) => /s$/.test(name) ? one : one + 's';
-export function Viewer({ m, runId, stage, back: ways }: { m: MatchResult; runId?: string; stage: string; /** where to go from here, instead of the run */ back?: ReactNode }) {
+export function Viewer({ m, runId, stage, back: ways, live }: { /** both players watch the same moment */ live?: Live; m: MatchResult; runId?: string; stage: string; /** where to go from here, instead of the run */ back?: ReactNode }) {
   const calm = useMemo(reducedMotion, []), N = m.rallies.length;
   const people = useMemo(() => new Map(m.teams.flatMap(t => t.lineup.map(l => [l.player.id, l.player]))), [m]), name = useCallback((id: string) => people.get(id)?.name ?? id, [people]);
   const you: Side = m.teams[1].owner === 'user' && m.teams[0].owner !== 'user' ? 1 : 0, hasYou = m.teams[you].owner === 'user';
-  const [at, setAt] = useState<At>({ i: 0, ev: 0 }), [playing, setPlaying] = useState(!calm), [speed, setSpeed] = useState<Speed>('normal'), [seen, setSeen] = useState(0), [brk, setBrk] = useState(false), [done, setDone] = useState(false), [tab, setTab] = useState<'talk' | 'box' | 'syn' | 'list'>('talk'), [picked, setPicked] = useState<string | null>(null);
+  const [at, setAt] = useState<At>({ i: 0, ev: 0 }), [playing, setPlaying] = useState(!calm && !live), [together, setTogether] = useState(!!live), [speed, setSpeed] = useState<Speed>('normal'), [seen, setSeen] = useState(0), [brk, setBrk] = useState(false), [done, setDone] = useState(false), [tab, setTab] = useState<'talk' | 'box' | 'syn' | 'list'>('talk'), [picked, setPicked] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), deck = useRef<HTMLDivElement>(null), view = useRef<View>(viewFor(360)), tl = useRef<Timeline>(null as unknown as Timeline), clock = useRef(0), pos = useRef<At>({ i: 0, ev: 0 }), rest = useRef(0);
   const rally = m.rallies[at.i]!, over = at.ev >= rally.events.length, prev = m.rallies[at.i - 1], shown = at.i + (over ? 1 : 0);
   const score: readonly [number, number] = over ? rally.score : prev?.set === rally.set ? prev.score : [0, 0], lastInSet = (i: number) => m.rallies[i + 1]?.set !== m.rallies[i]!.set;
@@ -43,11 +51,23 @@ export function Viewer({ m, runId, stage, back: ways }: { m: MatchResult; runId?
     tl.current = choreograph(r, from); clock.current = end ? tl.current.dur : 0; pos.current = { i, ev: end ? r.events.length : 0 }; setAt(pos.current); setBrk(false); rest.current = 0; if (end) setSeen(s => Math.max(s, i + 1)); draw();
   }, [m, draw]);
   if (!tl.current) tl.current = choreograph(m.rallies[0]!);
+  /** Online: where each rally starts on the clock both players share, breaks between sets included. */
+  const starts = useMemo(() => { if (!live) return []; let t = 0; return m.rallies.map((r, i) => { const s = t; t += choreograph(r).dur + (m.rallies[i + 1] && m.rallies[i + 1]!.set !== r.set ? 4200 : 0); return s; }); }, [m, !!live]), shared = useRef(live); shared.current = live;
   useEffect(() => { // canvas follows its container
     const el = box.current!, fit = () => { const c = canvas.current; if (!c || !deck.current) return; const foot = deck.current.offsetHeight, v = view.current = viewFor(el.clientWidth, innerHeight - (el.getBoundingClientRect().top + scrollY) - foot - 8), d = Math.min(3, devicePixelRatio || 1); c.width = v.w * d; c.height = v.h * d; c.style.height = v.h + 'px'; draw(); };
     const o = new ResizeObserver(fit); o.observe(el); addEventListener('resize', fit); fit(); void document.fonts?.ready.then(fit); return () => { o.disconnect(); removeEventListener('resize', fit); };
   }, [draw]);
   const finish = useCallback(() => { setPlaying(false); setDone(true); setSeen(N); }, [N]);
+  useEffect(() => {
+    if (!together) return; let id = 0; const hold = (ev: number) => { if (ev === pos.current.ev) return; const i = pos.current.i; pos.current = { i, ev }; setAt(pos.current); if (ev >= m.rallies[i]!.events.length) setSeen(s => Math.max(s, i + 1)); };
+    const step = () => {
+      id = requestAnimationFrame(step); if (document.hidden) return; const p = Math.max(0, shared.current!.now()); let i = pos.current.i; if (p < starts[i]!) i = 0; while (i + 1 < N && starts[i + 1]! <= p) i++;
+      if (i !== pos.current.i) { load(i, false, i === pos.current.i + 1); setSeen(s => Math.max(s, i)); }
+      const t = tl.current, was = clock.current; clock.current = Math.min(t.dur, p - starts[i]!); let ev = 0; while (ev < t.beats.length && t.beats[ev]! <= clock.current) ev++; const news = ev !== pos.current.ev; hold(ev); if (!calm || news) { if (clock.current !== was || news) draw(); }
+      if (p - starts[i]! < t.dur) return; if (i + 1 >= N) { setTogether(false); finish(); } else if (m.rallies[i + 1]!.set !== m.rallies[i]!.set) setBrk(true);
+    };
+    id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
+  }, [together, m, N, starts, calm, draw, load, finish]);
   useEffect(() => {
     if (!playing) return; let id = 0, last = performance.now(); const rate = speed === 'fast' ? 3.2 : 1;
     const step = (now: number) => {
@@ -78,8 +98,8 @@ export function Viewer({ m, runId, stage, back: ways }: { m: MatchResult; runId?
       <p className="score-sets">Set {rally.set + 1}, sets {won[0]}–{won[1]}{sets && ` (${sets})`}</p><p className="sr" aria-live="polite">{over ? `${m.teams[0].name} ${score[0]}, ${m.teams[1].name} ${score[1]}` : ''}</p></div>
     <div className="court-box" ref={box}><canvas ref={canvas} onClick={tap} role="img" aria-label="Court. The commentary below describes every touch." /></div>
     <div className="deck" ref={deck}><p className="news">{news}</p>
-      <div className="controls">{ended ? <><button className="btn" onClick={again}>Watch again</button>{back}</> : <><button className="btn" disabled={at.i === 0} onClick={() => go(at.i - 1)}>Previous</button>{(brk || setOver) && !playing && at.i + 1 < N ? <button className="btn primary" onClick={() => { nextUp(); setPlaying(true); }}>Next set</button> : <button className="btn primary" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>}<button className="btn" disabled={at.i + 1 >= N} onClick={() => go(at.i + 1)}>Next</button><button className="btn" onClick={skipSet}>Skip set</button></>}
-        {!ended && <Choice<Speed> label="Speed" value={speed} onChange={pick} options={[{ id: 'normal', name: 'Normal' }, { id: 'fast', name: 'Fast' }, { id: 'instant', name: 'Instant' }]} />}</div></div>
+      <div className="controls">{ended ? <><button className="btn" onClick={again}>Watch again</button>{back}</> : together ? live!.controls : <><button className="btn" disabled={at.i === 0} onClick={() => go(at.i - 1)}>Previous</button>{(brk || setOver) && !playing && at.i + 1 < N ? <button className="btn primary" onClick={() => { nextUp(); setPlaying(true); }}>Next set</button> : <button className="btn primary" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>}<button className="btn" disabled={at.i + 1 >= N} onClick={() => go(at.i + 1)}>Next</button><button className="btn" onClick={skipSet}>Skip set</button></>}
+        {!ended && !together && <Choice<Speed> label="Speed" value={speed} onChange={pick} options={[{ id: 'normal', name: 'Normal' }, { id: 'fast', name: 'Fast' }, { id: 'instant', name: 'Instant' }]} />}</div></div>
     <div className="run-col">
       {sel && selLine ? <div className="picked"><PlayerRow player={sel} labels /><p className="fine">{m.teams[selLine.side].name}. This match: {plural(selLine.points, 'point')}, {plural(selLine.kills, 'kill')}, {plural(selLine.blocks, 'block')}, {plural(selLine.aces, 'ace')}, {plural(selLine.digs, 'dig')}.</p></div> : <p className="fine picked">{hasYou && 'Your players are the ones in the filled discs with a marked name. '}Tap a player on court to see his team and stats.</p>}
       {done && <Final m={m} />}
@@ -87,9 +107,9 @@ export function Viewer({ m, runId, stage, back: ways }: { m: MatchResult; runId?
       {tab === 'talk' && <ol className="talk">{said.length ? said.map((l, i) => <li key={i} className={hasYou && l.e.side === you ? 'mine' : ''}>{l.text}</li>) : <li>{name(rally.serverId)} steps back to serve for {m.teams[rally.server].name}.</li>}{over && <li className="point">{pointText(rally, name)}. {rally.score.join('–')}</li>}</ol>}
       {tab === 'box' && (done ? <Box m={m} /> : <LiveBox m={m} stats={stats} people={people} />)}
       {tab === 'syn' && <div className="split">{([0, 1] as Side[]).map(s => <Section key={s} title={<Team m={m} s={s} />}><p className="fine near">{db.plans.get(m.teams[s].plan)?.name}. Coach {db.coaches.get(m.teams[s].coachId)?.name}, {school(db.coaches.get(m.teams[s].coachId)?.schoolId)?.name}.</p><ActiveList list={m.reports[s].synergies} names={name} /><details className="fold"><summary>All bonuses</summary><Bonuses lines={m.reports[s].bonuses} /></details></Section>)}</div>}
-      {tab === 'list' && (seen || done ? <><label className="jump">Jump to a rally<input type="range" min={0} max={Math.max(0, (done ? N : seen) - 1)} value={Math.min(at.i, Math.max(0, (done ? N : seen) - 1))} onChange={e => go(Number(e.target.value))} aria-valuetext={`Set ${rally.set + 1}, ${score.join(' to ')}`} /></label>
-        <ol className="rows rally-list">{m.rallies.slice(0, done ? N : seen).map((r, i) => ({ r, i })).reverse().map(({ r, i }) => <li key={i}><button type="button" aria-current={i === at.i || undefined} onClick={() => go(i)}><b>{r.score.join('–')}</b><span>{pointText(r, name)}</span><small>Set {r.set + 1}</small></button></li>)}</ol></> : <p className="muted">Finished rallies are listed here.</p>)}
-      {!ended && <div className="row more">{back}</div>}
+      {tab === 'list' && (seen || done ? <>{!together && <label className="jump">Jump to a rally<input type="range" min={0} max={Math.max(0, (done ? N : seen) - 1)} value={Math.min(at.i, Math.max(0, (done ? N : seen) - 1))} onChange={e => go(Number(e.target.value))} aria-valuetext={`Set ${rally.set + 1}, ${score.join(' to ')}`} /></label>}
+        <ol className="rows rally-list">{m.rallies.slice(0, done ? N : seen).map((r, i) => ({ r, i })).reverse().map(({ r, i }) => <li key={i}><button type="button" disabled={together} aria-current={i === at.i || undefined} onClick={() => go(i)}><b>{r.score.join('–')}</b><span>{pointText(r, name)}</span><small>Set {r.set + 1}</small></button></li>)}</ol></> : <p className="muted">Finished rallies are listed here.</p>)}
+      {!ended && !together && <div className="row more">{back}</div>}
     </div></div>;
 }
 /** One line per player, with his team, then hitting, passing and setting. */

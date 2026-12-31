@@ -20,7 +20,7 @@ interface TeamState {
   order: string[]; // rotation spots 1..6, index 0 serves
   energy: Map<string, number>; libero?: string; bench?: string; benchFor?: string; benchUsed: boolean; timeouts: number; run: number;
 }
-export function simulateMatch(home: TeamSetup, away: TeamSetup, bestOf: 3 | 5, seed: string): MatchResult {
+export function simulateMatch(home: TeamSetup, away: TeamSetup, bestOf: 1 | 3 | 5, seed: string, /** points a set is played to */ points: 15 | 25 = 25): MatchResult {
   for (const t of [home, away]) { const e = teamErrors(t); if (e.length) throw new Error(`${t.name}: ${e.join('; ')}`); }
   const rng = makeRng(seed), B = db.config.balance;
   const init = (t: TeamSetup, o: TeamSetup): TeamState => {
@@ -34,7 +34,7 @@ export function simulateMatch(home: TeamSetup, away: TeamSetup, bestOf: 3 | 5, s
   const L = (s: Side, id: string) => lines.get(s + id)!;
   const rallies: Rally[] = [], sets: [number, number][] = [], won: [number, number] = [0, 0];
   let momentum = 0, score: [number, number] = [0, 0], setNo = 0, longest = 0;
-  const deciding = () => won[0] + won[1] === bestOf - 1, target = () => bestOf === 5 && deciding() ? 15 : 25;
+  const deciding = () => won[0] + won[1] === bestOf - 1, target = () => bestOf === 5 && deciding() ? 15 : points;
 
   /** Situational multiplier shared by all of a side's skills this rally. */
   const situ = (s: Side) => {
@@ -174,5 +174,5 @@ export function simulateMatch(home: TeamSetup, away: TeamSetup, bestOf: 3 | 5, s
     l.rating = l.serves + l.attempts + l.receptions + l.digs === 0 ? 0 : Math.round(clamp(5.4 + raw / n * .55, 3, 10) * 10) / 10; l.energy = Math.round(T[l.side].energy.get(l.id)!);
   }
   const mvp = all.filter(l => l.side === winner).sort((a, b) => b.rating - a.rating || b.points - a.points || a.id.localeCompare(b.id))[0]!;
-  return { seed, bestOf, teams: [home, away], reports: [T[0].prep.report, T[1].prep.report], rallies, winner, sets, setsWon: won, mvpId: mvp.id, lines: all, longestRally: longest };
+  return { seed, bestOf, ...(points === 25 ? {} : { points }), teams: [home, away], reports: [T[0].prep.report, T[1].prep.report], rallies, winner, sets, setsWon: won, mvpId: mvp.id, lines: all, longestRally: longest };
 }

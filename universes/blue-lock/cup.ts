@@ -23,11 +23,11 @@ export const fixtureOf = (c: Cup, id: string) => current(c).find(f => f.a === id
 export const inPlayoffs = (c: Cup) => c.stage === 'semi' || c.stage === 'final';
 export const through = (c: Cup) => c.groups.length === 2 ? 2 : 4;
 /** Plays the current round. The match of `user` comes back in full. */
-export function playRound(c: Cup, seed: string, user: string): { match?: Match; fix?: Fix } {
+export function playRound(c: Cup, seed: string, user: string | string[], /** sees the matches of `user` */ each?: (m: Match, f: Fix) => void): { match?: Match; fix?: Fix } {
   let out: { match?: Match; fix?: Fix } = {}; const ko = inPlayoffs(c), team = (id: string) => c.teams.find(t => t.id === id)!;
   for (const f of current(c)) {
-    const mine = f.a === user || f.b === user, m = simulate([team(f.a), team(f.b)], `${seed}:${f.id}`, { knockout: ko, record: mine });
-    f.score = m.score; f.win = m.winner === null ? null : m.winner ? f.b : f.a; if (m.extra) f.extra = true; if (m.decided) f.decided = true; if (mine) out = { match: m, fix: f };
+    const mine = Array.isArray(user) ? user.includes(f.a) || user.includes(f.b) : f.a === user || f.b === user, m = simulate([team(f.a), team(f.b)], `${seed}:${f.id}`, { knockout: ko, record: mine });
+    f.score = m.score; f.win = m.winner === null ? null : m.winner ? f.b : f.a; if (m.extra) f.extra = true; if (m.decided) f.decided = true; if (mine) { out = { match: m, fix: f }; each?.(m, f); }
   }
   const fx = current(c), lost = (f: Fix) => f.win === f.a ? f.b : f.a, tie = (stage: Stage, pairs: [string, string][]) => { c.stage = stage; c.round = 0; c.fixtures.push(...pairs.map(([a, b], i): Fix => ({ id: `${stage}-${i}`, stage, round: 0, a, b }))); };
   if (!ko) {

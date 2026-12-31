@@ -1,6 +1,6 @@
 # Sixth Rotation
 
-A team-building game with two universes, Volleyball and Blue Lock. Each has the same five modes, its own match engine and an animated match viewer. Switch with the tabs at the top left.
+A team-building game with two universes, Haikyuu and Blue Lock. Each has the same five modes, its own match engine and an animated match viewer. Switch with the tabs at the top left.
 
 ## Run it
 
@@ -28,7 +28,7 @@ Open http://localhost:8787. Settings are optional: copy `.env.example` to `.env`
 | Auction | Six bidders with the same budget |
 | Spin | Pull a team, then spin a wheel of its players |
 | Create | Build a player from six spins, one stat at a time, then choose a team |
-| Dream Team | Choose one of four for each position, with three rerolls |
+| Dream Team | Choose one of four for every place, all on one page, with three single rerolls for the whole team |
 
 In every mode your opponents build their teams by the same rules and limits, and each match page shows how.
 
@@ -40,9 +40,29 @@ In an auction you can name your **highest bid**. The game then bids for you in t
 
 Play as many runs as you like. With an account, the first run you **start** each day in each mode counts for the leaderboard. Guest runs are never ranked.
 
+## Online
+
+Both games have private rooms. The host makes a room and shares its code or link. Everybody needs a session, and a guest one is enough. Online matches are never ranked.
+
+**Online match** is for two people. The host sets the match and how the teams are picked, and both see the settings before anyone is ready.
+
+| Teams are picked by | How it works |
+|---|---|
+| Manual | Both build from the open list at the same time |
+| Snake draft | A, B, B, A, with a countdown. When it runs out the server picks |
+| Auction | Equal budgets. Only the player on sale is shown, and the coming ones stay on the server |
+| Dream Team | One page of four choices per place, with three single rerolls each |
+| Spin | In turn, the wheel gives one random player that still fits |
+
+Then both line up their teams and watch the same match. A faster or slower speed applies to both, and skipping needs both.
+
+**Online draft** is on the Draft page. Up to 16 people in Haikyuu, or 8 in Blue Lock, share one draft. Bots take every team without a person, and all teams then play one tournament.
+
+If somebody loses the connection the seat is kept: come back to the same link. Meanwhile the countdowns go on, and they stand still when nobody is there. An empty room is deleted after 30 minutes.
+
 ## Blue Lock
 
-Five against five on a small pitch, without goalkeepers. The five modes work as in volleyball, without coaches, with a turn-based auction and a seven-club league in Create. **Friendly match** lets you build both teams yourself, with formation, tactic, name and jersey, and replay a match with the same seed.
+Five against five on a small pitch, without goalkeepers. The five modes work as in Haikyuu, without coaches, with a turn-based auction and a seven-club league in Create. **Friendly match** lets you build both teams yourself, with formation, tactic, name and jersey, and replay a match with the same seed.
 
 - Six attributes, 1 to 99: Shoot, Offense, Speed, Defense, Pass, Dribble. Positions are FWD, MID and DEF. The overall is weighted by position, and a forward is rated as a finisher or as a runner, whichever suits him better.
 - Chemistry comes from clubs and from pairs such as Nagi and Reo, and it can be negative, as with Isagi and Kaiser.
@@ -50,7 +70,7 @@ Five against five on a small pitch, without goalkeepers. The five modes work as 
 - The viewer has play and pause, 1x to 8x, restart, skip and a timeline with the goals marked.
 - Players are in `universes/blue-lock/players.json`. Ratings marked as estimated are ours. A nationality that could not be confirmed says so.
 
-## Volleyball players, stats, boosts and coaches
+## Haikyuu players, stats, boosts and coaches
 
 - Six stats, 1 to 5: PWR, JMP, STA, GS, TEC, SPD. The total is out of 30. Nothing else about a player affects a match.
 - **Team boosts** at 2, 3, 4 and 5 players from one school, and for six pairs of positions from one school.
@@ -81,7 +101,7 @@ The seed secret is made up on first start and kept in the database. `npm run clo
 - `GAME_TZ` for the daily reset.
 - `SHEET_URL` for the leaderboard sheet, optional.
 
-It has not been deployed to a public host yet. Your own pictures in `headshots/` are only shown by the Node version.
+The game runs at https://games.randy-b.com. Your own pictures in `headshots/` are only shown by the Node version.
 
 ## Leaderboard sheet
 
@@ -89,10 +109,9 @@ With `SHEET_URL` set, the top 50 of today, this week and all time go to a Google
 
 ## Known limits
 
-- One process only: rate limits are held in memory.
+- One process only: rate limits and waiting online players are held in memory.
 - Finished match logs are never deleted, so the database grows.
 - There is no password reset or email.
 - Spin is pure luck, so a title there is about a 1 in 20 chance.
-- Schools with few players on the sheet are weak in Create, above all Kakugawa (four players).
 
 More detail: `docs/ARCHITECTURE.md`.

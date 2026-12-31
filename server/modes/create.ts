@@ -1,11 +1,11 @@
-/** Build one player from six characters' stats, then lead a school through the championship. */
+/** Build one player from six characters' stats, then lead a team of random characters through the championship. */
 import { validBody, type Body } from '../../shared/body.ts';
 import type { CreateView, TakeKey } from '../../shared/api.ts';
-import type { Player, Pos, Stats } from '../../shared/types.ts';
+import type { LineupPlayer, Player, Pos, Stats, TeamSetup } from '../../shared/types.ts';
 import { db, playSchools, STATS } from '../../shared/db.ts';
-import { POSITIONS, slotPos } from '../../shared/roster.ts';
-import { fitValue, roleValue, schoolSquad } from '../../shared/ai.ts';
-import { teamStrength } from '../../shared/synergy.ts';
+import { addPlayer, POSITIONS } from '../../shared/roster.ts';
+import { mixedLeague, mixedSquad, profile, roleValue, schoolCoach } from '../../shared/ai.ts';
+import { prepareTeam } from '../../shared/synergy.ts';
 import { makeRng } from '../../shared/rng.ts';
 import { createTournament } from '../../shared/tournament.ts';
 import { decideCreate } from './bots.ts';
@@ -27,30 +27,25 @@ function build(s: CreateState, ctx: Ctx) {
   const stats = Object.fromEntries(s.taken.map(t => [t.key, t.value])) as Stats;
   // A rebuilt character stays himself; the user's recruit is somebody new.
   s.built = { id: ctx.bot?.heroId ?? `custom-${ctx.runId}`, name: s.name!, schoolId: '', pos: s.pos!, stats, total: STATS.reduce((a, k) => a + stats[k], 0), custom: true, ...(s.body ? { body: s.body } : {}) };
-  s.offers = makeOffers(s.built, ctx); s.built.schoolId = s.offers[0]!.schoolId; s.landed = s.reel = undefined; s.step = 'sign';
+  s.offers = makeOffers(s.built, ctx); s.built.schoolId = ctx.bot ? getPlayer(ctx.bot.heroId).schoolId : s.offers[0]!.schoolId; s.landed = s.reel = undefined; s.step = 'sign';
 }
-/** A school as it stands before anybody is added or rebuilt. */
-const squad = (ctx: Ctx, id: string) => schoolSquad(`t-${id}`, id, makeRng(`${ctx.seed}:school:${id}`));
-/** Schools compare the player with whoever has the job now, then look at the coach. A rebuilt character already has a school. */
+/** Random team-mates from the whole cast, three teams to choose from. Nobody is on two of them. A rival's team was dealt with the league. */
 export function makeOffers(p: Player, ctx: Ctx): Offer[] {
-  const rng = makeRng(ctx.seed + ':offers'), me = roleValue(p), schools = ctx.bot ? [db.schools.get(ctx.bot.schoolId)!] : playSchools();
-  const all = schools.map(x => squad(ctx, x.id)).map(t => ({ t, strength: teamStrength(t) })).sort((a, b) => b.strength - a.strength).map(({ t, strength }, i) => {
-    const tier = (i < 3 ? 'Powerhouse' : i < 7 ? 'Contender' : i < 12 ? 'Challenger' : 'Project') as Offer['tier'];
-    const rival = t.lineup.filter(l => p.pos === 'LI' ? l.slot === 'SUB' : slotPos(l.slot) === p.pos).map(l => l.player).sort((a, b) => roleValue(a) - roleValue(b))[0]!;
-    const upgrade = me - roleValue(rival), coach = fitValue(p, [], t.coachId) - fitValue(p, []), bar = { Powerhouse: 9, Contender: 5, Challenger: 1, Project: -4 }[tier];
-    return { interest: upgrade + coach * .8 - bar + rng.range(-3, 3), o: { schoolId: t.schoolId, tier, pitch: `You would play instead of ${rival.name}.`, strength, recruitBoost: 0 } };
-  });
-  const keen = all.filter(x => x.interest >= 0), rest = all.filter(x => x.interest < 0).sort((a, b) => b.interest - a.interest);
-  const best = keen.slice(0, 2), more = rng.shuffle(keen.slice(2)).slice(0, 3), picked = [...best, ...more]; while (picked.length < 3 && rest.length) picked.push(rest.shift()!);
-  return picked.map(x => x.o).sort((a, b) => b.strength - a.strength);
+  const rng = makeRng(ctx.seed + ':offers'), out: Offer[] = []; let left = allPlayers();
+  const offer = (t: TeamSetup): Offer => { const r = prepareTeam(t).report, best = profile(r); return { schoolId: t.schoolId, coachId: t.coachId, squad: t.lineup.map(l => l.player.id).filter(id => id !== p.id), strength: r.overall, pitch: `Best at ${WORD[best[0]!.k]} and ${WORD[best[1]!.k]}.` }; };
+  if (ctx.bot) return [{ schoolId: ctx.bot.schoolId, coachId: schoolCoach(ctx.bot.schoolId, rng).id, squad: ctx.bot.mates!, strength: 0, pitch: '' }];
+  for (const x of rng.shuffle(playSchools()).slice(0, OFFERS)) { const t = mixedSquad({ ...p, schoolId: x.id }, x.id, left, rng); out.push(offer(t)); left = left.filter(q => !out.at(-1)!.squad.includes(q.id)); }
+  return out.sort((a, b) => b.strength - a.strength);
 }
-/** The rival school rebuilds the starter it can improve most: the one furthest below its position's average. */
-function hero(ctx: Ctx, schoolId: string): Player {
-  const norm = (pos: Pos) => { const v = allPlayers().filter(p => p.pos === pos); return v.reduce((a, p) => a + roleValue(p), 0) / v.length; };
-  return squad(ctx, schoolId).lineup.filter(l => l.player.schoolId === schoolId && (l.slot !== 'SUB' || l.player.pos === 'LI')).map(l => l.player).sort((a, b) => roleValue(a) - norm(a.pos) - roleValue(b) + norm(b.pos))[0]!;
+const OFFERS = 3, WORD = { serve: 'serving', reception: 'reception', setting: 'setting', attack: 'attack', block: 'blocking', defense: 'defence' };
+/** Runs that reached this step under the older rules get their teams now. */
+const offersOf = (s: CreateState, ctx: Ctx) => s.offers && !s.offers[0]?.squad ? makeOffers(s.built!, ctx) : s.offers;
+/** The other fifteen: everybody who is not on the user's team, dealt fairly. Each rebuilds the player it can improve most, the one furthest below his position's average. */
+export function createEntrants(ctx: Ctx, schoolId: string, mine: string[]) {
+  const norm = (pos: Pos) => { const v = allPlayers().filter(p => p.pos === pos); return v.reduce((a, p) => a + roleValue(p), 0) / v.length; }, low = (p: Player) => roleValue(p) - norm(p.pos);
+  const schools = playSchools().filter(x => x.id !== schoolId), teams = mixedLeague(schools.length, allPlayers().filter(p => !mine.includes(p.id)), makeRng(ctx.seed + ':league'));
+  return schools.map((x, i) => { const hero = [...teams[i]!].sort((a, b) => low(a) - low(b))[0]!, who: Entrant = { id: `t-${x.id}`, schoolId: x.id, heroId: hero.id, mates: teams[i]!.filter(p => p !== hero).map(p => p.id) }; return { who, decide: decideCreate(hero) }; });
 }
-/** The opponent as an entrant, and the decisions it will make. */
-export function createEntrant(ctx: Ctx, schoolId: string) { const h = hero(ctx, schoolId), who: Entrant = { id: `t-${schoolId}`, schoolId, heroId: h.id }; return { who, decide: decideCreate(h) }; }
 
 export const create: Mode<CreateState> = {
   init: ctx => ({ ...base('create', 'setup'), teamName: ctx.userName, spinsUsed: 0, rerollsLeft: db.config.create.rerolls, seen: [], taken: [] }),
@@ -71,15 +66,15 @@ export const create: Mode<CreateState> = {
     }
     if (s.step === 'sign') {
       if (a.type !== 'offer') return wrongStep(s);
-      const o = s.offers!.find(x => x.schoolId === a.schoolId); need(o, 'That school has not made an offer');
-      const star: Player = { ...s.built!, schoolId: o.schoolId }, t = schoolSquad(USER, o.schoolId, rngFor(s, ctx, 'sign'), star);
-      s.built = star; s.schoolId = o.schoolId; s.coachId = t.coachId; s.lineup = t.lineup;
-      s.steps = [{ kind: 'player', id: star.id }, ...s.steps, { kind: 'coach', id: t.coachId }];
-      if (!ctx.bot) s.rivals = playSchools().filter(x => x.id !== o.schoolId).map(x => { const e = createEntrant(ctx, x.id); return buildRival(create, ctx, e.who, e.decide); });
+      const o = offersOf(s, ctx)!.find(x => x.schoolId === a.schoolId); need(o, 'That team has not made an offer');
+      const star: Player = ctx.bot ? s.built! : { ...s.built!, schoolId: o.schoolId };
+      s.built = star; s.schoolId = o.schoolId; s.coachId = o.coachId; s.lineup = [star, ...o.squad.map(getPlayer)].reduce(addPlayer, [] as LineupPlayer[]);
+      s.steps = [{ kind: 'player', id: star.id }, ...s.steps, { kind: 'coach', id: o.coachId }];
+      if (!ctx.bot) s.rivals = createEntrants(ctx, o.schoolId, o.squad).map(e => buildRival(create, ctx, e.who, e.decide));
       toLineup(s, ctx); return ctx.bot ? undefined : { custom: star };
     }
     return sharedAct(s, a, ctx, { mustStart: s.built?.id, enter: (st, user, c) => createTournament('schools16', bySeed([user, ...st.rivals.map(asTeam)]), USER, c.seed + ':cup') });
   },
-  view: (s): CreateView => ({ kind: 'create', ...squadView(s), name: s.name, pos: s.pos, body: s.body, spinsTotal: db.config.create.spins, spinsUsed: s.spinsUsed, rerollsLeft: s.rerollsLeft,
-    landed: s.landed, reel: s.reel, taken: s.taken, remaining: s.built ? [] : remaining(s), built: s.built, offers: s.offers, rivals: s.rivals.map(rivalView) }),
+  view: (s, ctx): CreateView => ({ kind: 'create', ...squadView(s), name: s.name, pos: s.pos, body: s.body, spinsTotal: db.config.create.spins, spinsUsed: s.spinsUsed, rerollsLeft: s.rerollsLeft,
+    landed: s.landed, reel: s.reel, taken: s.taken, remaining: s.built ? [] : remaining(s), built: s.built, offers: offersOf(s, ctx), rivals: s.rivals.map(rivalView) }),
 };

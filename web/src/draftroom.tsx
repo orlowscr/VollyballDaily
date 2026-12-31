@@ -11,18 +11,19 @@ export interface RoomProps {
   picks: RoomPick[]; order: string[]; rounds: number; userId: string; team: (id: string) => RoomTeam;
   /** your team and what stands beside it */ head: ReactNode; side: ReactNode;
   /** the list to pick from; `ready` is false while other teams are still picking */ browse: (ready: boolean) => ReactNode; /** open dialogs */ children?: ReactNode;
+  /** online: picks arrive as they happen, and this is the time left for the next one */ clock?: ReactNode;
 }
 export const teamAt = (order: string[], n: number) => { const r = Math.floor(n / order.length), i = n % order.length; return order[r % 2 ? order.length - 1 - i : i]!; };
 const ORD = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const FAST = 'draft-fast', saved = () => { try { return localStorage.getItem(FAST) === '1'; } catch { return false; } };
 const Badge = ({ code }: { code: string }) => <span className={`pos pos-${code}`}>{code}</span>;
 
-export function DraftRoom({ picks, order, rounds, userId, team, head, side, browse, children }: RoomProps) {
-  const n = picks.length, N = order.length, total = N * rounds;
-  const [shown, setShown] = useState(() => reducedMotion() || picks.some(p => p.teamId === userId) ? n : 0), [fast, setFast] = useState(saved), [tab, setTab] = useState<'watch' | 'browse'>(shown < n ? 'watch' : 'browse'), [boards, setBoards] = useState(false);
+export function DraftRoom({ picks, order, rounds, userId, team, head, side, browse, children, clock }: RoomProps) {
+  const live = clock !== undefined, n = picks.length, N = order.length, total = N * rounds;
+  const [shown, setShown] = useState(() => live || reducedMotion() || picks.some(p => p.teamId === userId) ? n : 0), [fast, setFast] = useState(saved), [tab, setTab] = useState<'watch' | 'browse'>(shown < n ? 'watch' : 'browse'), [boards, setBoards] = useState(false);
   const ready = shown >= n, was = useRef(n), replayed = useRef(false);
   useEffect(() => { if (n > was.current) setTab('watch'); was.current = n; }, [n]);
-  useEffect(() => { if (ready) return; if (reducedMotion()) { setShown(n); return; } const t = setTimeout(() => setShown(s => s + 1), fast ? 160 : 800); return () => clearTimeout(t); }, [shown, n, ready, fast]);
+  useEffect(() => { if (ready) return; if (reducedMotion()) { setShown(n); return; } const t = setTimeout(() => setShown(s => s + 1), live ? 250 : fast ? 160 : 800); return () => clearTimeout(t); }, [shown, n, ready, fast, live]);
   // your turn: open the list, after a moment to see the last pick
   useEffect(() => { if (!ready) { replayed.current = true; return; } if (!replayed.current) return; replayed.current = false; const t = setTimeout(() => setTab('browse'), reducedMotion() ? 0 : 700); return () => clearTimeout(t); }, [ready, n]);
   let next = shown; while (next < total && teamAt(order, next) !== userId) next++;
@@ -33,9 +34,9 @@ export function DraftRoom({ picks, order, rounds, userId, team, head, side, brow
     <div className="room-top">
       <div className="room-head">{head}</div>
       <div className="room-clock"><div><strong>Round {Math.min(rounds, Math.floor(shown / N) + 1)} of {rounds}</strong><span className="label">Pick {Math.min(shown + 1, total)} of {total}</span></div>
-        <div className="on-clock" aria-live="polite"><span className="label">On the clock</span><h2 className={mine ? 'you' : ''}>{mine ? 'Your pick' : now ? <TeamText n={team(now).name} /> : 'Draft complete'}</h2><span className="label">{mine ? 'Choose a player' : next < total ? `${plural(next - shown, 'pick')} until yours` : 'Your team is full'}</span></div>
-        <div className="room-tools"><button type="button" className="btn" disabled={ready} onClick={() => setShown(n)}>Skip to my pick</button><button type="button" className="btn" onClick={() => setBoards(true)}>Draft boards</button>
-          <button type="button" className="switch" role="switch" aria-checked={fast} onClick={toggle}>Speed up<i aria-hidden="true" /></button></div></div>
+        <div className="on-clock" aria-live="polite"><span className="label">On the clock</span><h2 className={mine ? 'you' : ''}>{mine ? 'Your pick' : now ? <TeamText n={team(now).name} /> : 'Draft complete'}</h2><span className="label">{mine ? 'Choose a player' : next < total ? `${plural(next - shown, 'pick')} until yours` : 'Your team is full'}</span>{clock}</div>
+        <div className="room-tools">{!live && <button type="button" className="btn" disabled={ready} onClick={() => setShown(n)}>Skip to my pick</button>}<button type="button" className="btn" onClick={() => setBoards(true)}>Draft boards</button>
+          {!live && <button type="button" className="switch" role="switch" aria-checked={fast} onClick={toggle}>Speed up<i aria-hidden="true" /></button>}</div></div>
       <div className="room-tabs" role="group" aria-label="Draft view"><button type="button" aria-pressed={tab === 'watch'} onClick={() => setTab('watch')}>Watch the picks</button><button type="button" aria-pressed={tab === 'browse'} onClick={() => setTab('browse')}>Browse the pool</button></div>
     </div>
     <div className="room-body"><div className="room-main">

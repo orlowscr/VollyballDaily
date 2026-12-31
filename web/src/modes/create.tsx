@@ -6,7 +6,7 @@ import type { Pos } from '../../../shared/types.ts';
 import { db } from '../../../shared/db.ts';
 import { POSITIONS } from '../../../shared/roster.ts';
 import type { RunApi } from '../pages/run.tsx';
-import { bodyLine, BodyPick, Choice, coachOf, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
+import { bodyLine, BodyPick, Choice, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
 import { ActBar, Frame, Reel } from './shared.tsx';
 
 const HELP: Record<Pos, string> = { S: 'Technique and game sense matter most.', OH: 'Needs a bit of everything: power, technique, speed.', OPP: 'Power and jump matter most.', MB: 'Jump and speed matter most.', LI: 'Technique, game sense and speed. Never attacks.' };
@@ -42,8 +42,8 @@ function Lab({ v, act, busy, run }: RunApi & { v: CreateView }) {
 }
 function Offers({ v, act, busy }: RunApi & { v: CreateView }) {
   const p = v.built!, [sel, setSel] = useState<string | null>(null), s = school(sel ?? undefined);
-  return <Frame title="Choose a team" help={`${plural(v.offers?.length ?? 0, 'team')} want ${p.name}. Signing is final.`} side={<><h2>Your player</h2><PlayerCard player={{ ...p, schoolId: '' }} />{p.body && <p className="muted">{bodyLine(p.body)}</p>}</>}>
-    <div className="stack tight">{v.offers?.map(o => { const c = coachOf(o.schoolId); return <button key={o.schoolId} type="button" className={'choice-card' + (sel === o.schoolId ? ' on' : '')} aria-pressed={sel === o.schoolId} onClick={() => setSel(o.schoolId)}>
-      <span className="offer-top"><strong><TeamText n={school(o.schoolId)?.name} /></strong><span>{outOf5(o.strength)} <small>out of 5</small></span></span><small>{o.tier}{c && `. Coach ${c.name}${c.specialty ? `, ${c.specialty.toLowerCase()}` : ''}`}</small><span>{o.pitch}</span></button>; })}</div>
+  return <Frame title="Choose a team" help={`${plural(v.offers?.length ?? 0, 'team')} want ${p.name}. Every team is a new random mix of characters.`} side={<><h2>Your player</h2><PlayerCard player={{ ...p, schoolId: '' }} />{p.body && <p className="muted">{bodyLine(p.body)}</p>}</>}>
+    <div className="stack tight">{v.offers?.map(o => { const c = db.coaches.get(o.coachId); return <button key={o.schoolId} type="button" className={'choice-card' + (sel === o.schoolId ? ' on' : '')} aria-pressed={sel === o.schoolId} onClick={() => setSel(o.schoolId)}>
+      <span className="offer-top"><strong><TeamText n={school(o.schoolId)?.name} /></strong><span>{outOf5(o.strength)} <small>out of 5</small></span></span><small>{o.pitch}{c && ` Coach ${c.name}${c.specialty ? `, ${c.specialty.toLowerCase()}` : ''}.`}</small><span className="mates">{o.squad.map(id => { const x = db.players.get(id)!; return <span key={id}><PlayerName player={x} /><b>{x.total}</b></span>; })}</span></button>; })}</div>
     <ActBar action={<button className="btn primary" disabled={busy || !s} onClick={() => s && act({ type: 'offer', schoolId: s.id })}>{s ? `Sign with ${s.short}` : 'Sign'}</button>}><span className="muted">{s ? s.name : 'Choose an offer'}</span></ActBar></Frame>;
 }

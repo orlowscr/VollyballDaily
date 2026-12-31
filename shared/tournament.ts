@@ -30,7 +30,7 @@ export function bracketPairs(seeds: string[]): [string, string][] {
   const p: [string, string][] = []; for (let i = 0; i < o.length; i += 2) p.push([seeds[o[i]!]!, seeds[o[i + 1]!]!]); return p;
 }
 /** `teams` must be in seed order. For spin20 the first eight are the seeds and the other twelve play qualifying. */
-export function createTournament(format: FormatId, teams: TeamSetup[], userTeamId: string, seed: string): Tournament {
+export function createTournament(format: FormatId, teams: TeamSetup[], userTeamId: string, seed: string, /** teams led by people in an online draft */ people?: string[]): Tournament {
   const size: Record<FormatId, number> = { draft16: 16, auction6: teams.length, spin20: 20, schools16: 16, qualifier4: 4, nationals16: 16 };
   if (teams.length < 4 || teams.length !== size[format] || new Set(teams.map(t => t.id)).size !== teams.length) throw new Error(`${format} needs ${Math.max(4, size[format])} different teams`);
   if (!teams.some(t => t.id === userTeamId)) throw new Error('The user team must take part');
@@ -41,7 +41,7 @@ export function createTournament(format: FormatId, teams: TeamSetup[], userTeamI
   else if (format === 'spin20') first = tableStage('qualifying', 'Qualifying', pots(ids.slice(8), 2), 4);
   else if (format === 'qualifier4') first = koStage('q1', 'Opening Round', [[ids[0]!, ids[3]!], [ids[1]!, ids[2]!]]);
   else first = koStage('r16', 'Round of 16', bracketPairs(ids));
-  const t: Tournament = { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {} }; choosePlans(t); return t;
+  const t: Tournament = { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {}, ...(people ? { people } : {}) }; choosePlans(t); return t;
 }
 /**
  * Some computer teams adapt to the opponent's last gameplan as soon as a round is drawn, so the plan shown before a match is the plan played.
@@ -49,7 +49,7 @@ export function createTournament(format: FormatId, teams: TeamSetup[], userTeamI
  */
 function choosePlans(t: Tournament) {
   const rd = currentRound(t); if (!rd) return; const plan = new Map(t.teams.map(x => [x.id, x.plan]));
-  for (const f of rd.fixtures) for (const [id, oid] of [[f.a, f.b], [f.b, f.a]] as const) if (id !== t.userTeamId && makeRng(`${t.seed}:${f.id}:${id}`)() <= .35) { const i = t.teams.findIndex(x => x.id === id); t.teams[i] = { ...t.teams[i]!, plan: bestPlan(t.teams[i]!, plan.get(oid)!) as PlanId }; }
+  for (const f of rd.fixtures) for (const [id, oid] of [[f.a, f.b], [f.b, f.a]] as const) if (id !== t.userTeamId && !t.people?.includes(id) && makeRng(`${t.seed}:${f.id}:${id}`)() <= .35) { const i = t.teams.findIndex(x => x.id === id); t.teams[i] = { ...t.teams[i]!, plan: bestPlan(t.teams[i]!, plan.get(oid)!) as PlanId }; }
 }
 export const team = (t: Tournament, id: string) => t.teams.find(x => x.id === id)!;
 export const currentRound = (t: Tournament) => t.done ? null : t.stages[t.stageIdx]!.rounds[t.roundIdx]!;
@@ -61,13 +61,13 @@ const loser = (f: Fixture) => f.result!.winner === 0 ? f.b : f.a, winner = (f: F
  * Plays every fixture of the current round and moves on.
  * Returns the full result of the user's match, if they had one.
  */
-export function playRound(t: Tournament): { userMatch?: MatchResult; fixture?: Fixture } {
+export function playRound(t: Tournament, /** sees every match */ each?: (m: MatchResult, f: Fixture) => void): { userMatch?: MatchResult; fixture?: Fixture } {
   const rd = currentRound(t); if (!rd) throw new Error('This tournament is over');
   const st = t.stages[t.stageIdx]!; let out: { userMatch?: MatchResult; fixture?: Fixture } = {};
   for (const f of rd.fixtures) {
     const m = simulateMatch(team(t, f.a), team(t, f.b), f.bestOf, `${t.seed}:${f.id}`);
     f.result = { winner: m.winner, sets: m.sets, setsWon: m.setsWon, mvpId: m.mvpId };
-    if (f.a === t.userTeamId || f.b === t.userTeamId) out = { userMatch: m, fixture: f };
+    each?.(m, f); if (f.a === t.userTeamId || f.b === t.userTeamId) out = { userMatch: m, fixture: f };
     for (const g of st.groups ?? []) { if (!g.teamIds.includes(f.a)) continue; [f.a, f.b].forEach((id, s) => { const r = g.table.find(x => x.teamId === id)!, won = m.winner === s; r[won ? 'w' : 'l']++; r.sw += m.setsWon[s]!; r.sl += m.setsWon[1 - s]!; for (const p of m.sets) { r.pf += p[s]!; r.pa += p[1 - s]!; } }); g.table = sortTable(g.table, t.teams.map(x => x.id)); }
   }
   if (++t.roundIdx >= st.rounds.length) { t.roundIdx = 0; advance(t, st); }

@@ -1,9 +1,9 @@
 /** Shared squad-building judgement for AI teams in every mode. */
-import type { Coach, Gameplan, LineupPlayer, PlanId, Player, School, TeamSetup } from './types.ts';
+import type { Coach, Gameplan, LineupPlayer, PlanId, Player, Pos, School, TeamReport, TeamSetup } from './types.ts';
 import { coachOf, db, PLAN_IDS } from './db.ts';
-import { activeSynergies, baseSkills } from './synergy.ts';
-import { addPlayer, canTake, openSlot } from './roster.ts';
-import type { Rng } from './rng.ts';
+import { activeSynergies, baseSkills, prepareTeam } from './synergy.ts';
+import { addPlayer, canTake, openSlot, POSITIONS } from './roster.ts';
+import { makeRng, type Rng } from './rng.ts';
 
 /** How good a player is at their own job, 0-100. */
 const roleCache = new WeakMap<Player, number>();
@@ -57,10 +57,11 @@ export function autoSquad(id: string, school: School, coach: Coach, pool: Player
   while (lineup.length < 7) { const p = pickPlayer(left.slice(0, Math.max(40, Math.round(left.length * (.35 + quality * .65)))).concat(lineup.length < 6 ? left.slice(-30) : []), lineup, [], coach.id, rng, 4 + (1 - quality) * 22); lineup = addPlayer(lineup, p); left.splice(left.indexOf(p), 1); }
   return finishTeam({ id, name, schoolId: school.id, coachId: coach.id, lineup }, rng);
 }
-/** A school without a coach borrows one whose own school does not compete.
- * A school's own seven, optionally built around a custom player who always starts. */
+/** A school without a coach borrows one whose own school does not compete. */
+export const schoolCoach = (schoolId: string, rng: Rng): Coach => coachOf(schoolId) ?? [...db.coaches.values()].find(c => db.schools.get(c.schoolId)!.partial) ?? rng.pick([...db.coaches.values()]);
+/** A school's own seven, optionally built around a custom player who always starts. */
 export function schoolSquad(id: string, schoolId: string, rng: Rng, star?: Player): TeamSetup {
-  const school = db.schools.get(schoolId)!, coach = coachOf(schoolId) ?? [...db.coaches.values()].find(c => db.schools.get(c.schoolId)!.partial) ?? rng.pick([...db.coaches.values()]); let lineup: LineupPlayer[] = star ? addPlayer([], star) : [];
+  const school = db.schools.get(schoolId)!, coach = schoolCoach(schoolId, rng); let lineup: LineupPlayer[] = star ? addPlayer([], star) : [];
   const all = [...db.players.values()].filter(p => p.schoolId === schoolId).sort((a, b) => roleValue(b) - roleValue(a));
   for (const pos of ['S', 'OH', 'OH', 'OPP', 'MB', 'MB', 'LI', 'OH', 'MB', 'OPP', 'S'] as const) { if (lineup.length === 7) break;
     if (pos !== 'LI' && openSlot(lineup, pos) === 'SUB' && !lineup.some(l => l.player.pos === 'LI') && all.some(x => x.pos === 'LI') && star?.pos !== 'LI') continue; // keep the bench for the libero
@@ -68,4 +69,44 @@ export function schoolSquad(id: string, schoolId: string, rng: Rng, star?: Playe
   // a short-handed school borrows modest players from elsewhere
   while (lineup.length < 7) { const c = [...db.players.values()].filter(p => p.schoolId !== schoolId && openSlot(lineup, p.pos) && (lineup.length === 6 || openSlot(lineup, p.pos) !== 'SUB') && !lineup.some(l => l.player.id === p.id)).sort((a, b) => roleValue(a) - roleValue(b)); lineup = addPlayer(lineup, c[Math.floor(c.length * (.3 + rng() * .3))]!); }
   return finishTeam({ id, name: school.name, schoolId, coachId: coach.id, lineup }, rng);
+}
+
+/* ---------- mixed teams: random players, fair teams ---------- */
+const SEVEN: Pos[] = ['S', 'OH', 'OH', 'OPP', 'MB', 'MB', 'LI'];
+/** The six places left once `star` has his. */
+const around = (star: Player) => { const p = [...SEVEN]; p.splice(p.indexOf(star.pos), 1); return p; };
+type RatingKey = keyof TeamReport['ratings'];
+let even: { cast: unknown; ratings: Record<RatingKey, number>; overall: number } | undefined;
+/** What an average random team looks like: the yardstick for "strong in attack, weak in defence". */
+function typical() {
+  if (even?.cast === db.players) return even; const rng = makeRng('typical'), coach = [...db.coaches.values()], n = 60, sum = {} as Record<RatingKey, number>; let overall = 0;
+  for (let i = 0; i < n; i++) { const ps: Player[] = []; for (const pos of SEVEN) ps.push(rng.pick([...db.players.values()].filter(p => p.pos === pos && !ps.includes(p))));
+    const r = prepareTeam(finishTeam({ id: 'x', name: '', schoolId: coach[i % coach.length]!.schoolId, coachId: coach[i % coach.length]!.id, lineup: ps.reduce(addPlayer, [] as LineupPlayer[]) }, rng)).report; overall += r.overall / n; for (const k of Object.keys(r.ratings) as RatingKey[]) sum[k] = (sum[k] ?? 0) + r.ratings[k] / n; }
+  return even = { cast: db.players, ratings: sum, overall };
+}
+/** How far each rating is from a typical team's, best first. */
+export const profile = (r: TeamReport) => (Object.keys(r.ratings) as RatingKey[]).map(k => ({ k, d: r.ratings[k] - typical().ratings[k] })).sort((a, b) => b.d - a.d);
+/**
+ * Six random team-mates for `star`: three from the best third of their positions, two from the middle, one from the rest.
+ * Of a handful of such teams it keeps one of average strength whose attack and defence are level with him in it, so they make up for what he lacks.
+ */
+export function mixedSquad(star: Player, schoolId: string, pool: Player[], rng: Rng, id = 'x', name = ''): TeamSetup {
+  const coachId = schoolCoach(schoolId, rng).id, places = around(star), ranked = new Map(POSITIONS.map(pos => [pos, pool.filter(p => p.pos === pos && p.id !== star.id).sort((a, b) => roleValue(b) - roleValue(a))]));
+  const tries = Array.from({ length: 24 }, () => {
+    const third = rng.shuffle([0, 0, 0, 1, 1, 2]), ps: Player[] = [];
+    places.forEach((pos, i) => { const all = ranked.get(pos)!, n = all.length, band = all.slice(Math.floor(third[i]! * n / 3), Math.ceil((third[i]! + 1) * n / 3)).filter(p => !ps.includes(p)); ps.push(rng.pick(band.length ? band : all.filter(p => !ps.includes(p)))); });
+    const t = finishTeam({ id, name, schoolId, coachId, lineup: [star, ...ps].reduce(addPlayer, [] as LineupPlayer[]) }, rng), r = prepareTeam({ ...t, plan: 'balanced' }).report, d = profile(r).map(x => x.d), mid = d.reduce((a, b) => a + b, 0) / d.length;
+    return { t, overall: r.overall, uneven: d.reduce((a, x) => a + Math.abs(x - mid), 0) / d.length };
+  });
+  const middle = tries.map(x => x.overall).sort((a, b) => a - b)[tries.length >> 1]!;
+  return tries.map(x => ({ t: x.t, v: x.uneven + Math.abs(x.overall - middle) + rng() * .8 })).sort((a, b) => a.v - b.v)[0]!.t;
+}
+/** Deals random players into `teams` whole sevens. Whoever is behind on quality gets the next best player, so no team collects the stars. */
+export function mixedLeague(teams: number, pool: Player[], rng: Rng): Player[][] {
+  const out = Array.from({ length: teams }, () => ({ ps: [] as Player[], sum: 0 }));
+  for (const pos of rng.shuffle(POSITIONS)) {
+    const need = SEVEN.filter(p => p === pos).length, all = rng.shuffle(pool.filter(p => p.pos === pos)).slice(0, need * teams).sort((a, b) => roleValue(b) - roleValue(a)), mean = all.reduce((a, p) => a + roleValue(p), 0) / Math.max(1, all.length);
+    for (const p of all) { const t = out.filter(x => x.ps.filter(y => y.pos === pos).length < need).map(x => ({ x, v: x.sum + rng.range(-4, 4) })).sort((a, b) => a.v - b.v)[0]!.x; t.ps.push(p); t.sum += roleValue(p) - mean; }
+  }
+  return out.map(x => x.ps);
 }

@@ -19,8 +19,11 @@ const standing = (p: Player) => { const v = [...db.players.values()].filter(x =>
 export const decideDream: Decide = (step, view, rng) => {
   const v = view as DreamView;
   if (step === 'coach') return { type: 'coach', coachId: top(v.coachDeal, id => coachHelp(db.coaches.get(id)!) + off(rng, MISJUDGE.dream)).x };
-  const best = top(v.pool, id => fitValue(db.players.get(id)!, v.lineup, v.coachId) + off(rng, MISJUDGE.dream)).x;
-  return v.rerollsLeft && standing(db.players.get(best)!) < .8 ? { type: 'reroll' } : { type: 'pick', playerId: best };
+  const P = (id: string) => db.players.get(id)!, open = v.board.filter(p => !p.pick); if (!open.length) return { type: 'confirm' };
+  // first swap the weakest option of the poorest place, then choose place by place
+  const poor = open.map(p => ({ p, v: Math.max(...p.ids.map(id => standing(P(id)))) })).sort((a, b) => a.v - b.v)[0]!;
+  if (v.rerollsLeft && poor.v < .9) return { type: 'reroll', playerId: top(poor.p.ids, id => -roleValue(P(id))).x };
+  return { type: 'pick', playerId: top(open[0]!.ids, id => fitValue(P(id), v.lineup, v.coachId) + off(rng, MISJUDGE.dream)).x };
 };
 
 /** What one more point of each stat is worth to a position. */
@@ -31,12 +34,12 @@ function weight(pos: Pos) {
   weights.set(pos, w = Object.fromEntries(STATS.map(k => [k, at(k) - at()])) as Record<StatKey, number>); return w;
 }
 const mean = (k: StatKey) => { let n = 0; for (const p of db.players.values()) n += p.stats[k]; return n / db.players.size; };
-/** `hero` is the character this school rebuilds. */
+/** `hero` is the character this team rebuilds. */
 export const decideCreate = (hero: Player): Decide => (step, view, rng) => {
   const v = view as CreateView;
   if (step === 'setup') return { type: 'setup', name: hero.name, pos: hero.pos };
   if (step === 'spin') return { type: 'spin' };
-  if (step === 'sign') return { type: 'offer', schoolId: hero.schoolId };
+  if (step === 'sign') return { type: 'offer', schoolId: v.offers![0]!.schoolId };
   const p = db.players.get(v.landed!)!, w = weight(hero.pos), best = top(v.remaining, k => w[k] * (p.stats[k] - mean(k)) + off(rng, MISJUDGE.create));
   return v.rerollsLeft && best.v < 1.5 ? { type: 'reroll' } : { type: 'take', key: best.x };
 };

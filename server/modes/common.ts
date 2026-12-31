@@ -118,7 +118,7 @@ export const hideSeed = <T extends { seed: string }>(t: T): T => ({ ...t, seed: 
 /* ---------- opponents ---------- */
 /** What a bot may look at: exactly the step and view the API would show a user in its place. */
 export type Decide = (step: string, view: RunView['view'], rng: Rng) => Action;
-export interface Entrant { id: string; schoolId: string; /** Create: the character being rebuilt */ heroId?: string }
+export interface Entrant { id: string; schoolId: string; /** Create: the character being rebuilt and the six dealt to his team */ heroId?: string; mates?: string[] }
 export const rivalCtx = (ctx: Ctx, who: Entrant): Ctx => ({ ...ctx, seed: `${ctx.seed}:rival:${who.id}`, runId: `${ctx.runId}-${who.id}`, userName: db.schools.get(who.schoolId)!.name, ranked: false, field: [], bot: who });
 /** Builds one opponent by playing the mode's own build steps, so every limit the user has applies to it as well. */
 export function buildRival<S extends Base>(mode: Mode<S>, ctx: Ctx, who: Entrant, decide: Decide, onAction?: (a: Action) => void): Rival {

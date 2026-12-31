@@ -119,3 +119,5 @@ export function worth(p: Player, team: Player[], f: Formation = '2-1-2'): number
 /** The five of a club that fit together best, chosen one at a time. A newcomer always plays. */
 export function bestFive(group: string, hero?: Player): Player[] { const list = PLAYERS.filter(p => p.group === group), team = hero ? [hero] : []; while (team.length < 5) team.push(list.filter(p => !team.includes(p)).sort((a, b) => worth(b, team) - worth(a, team))[0]!); return arrange(team, '2-1-2') as Player[]; }
 export const COLORS = [['#3B82F6', 'Blue'], ['#E5484D', 'Red'], ['#F5F7FA', 'White'], ['#F5B83D', 'Gold'], ['#30A46C', 'Green'], ['#A855F7', 'Purple'], ['#F97316', 'Orange'], ['#22D3EE', 'Cyan']] as const;
+/** The jersey of a seat in an online room. Seats are numbered from 1, so nobody shares one. */
+export const seatColor = (id: string) => COLORS[(Number(id.slice(1)) - 1) % COLORS.length]![0];

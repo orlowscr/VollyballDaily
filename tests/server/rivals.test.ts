@@ -2,11 +2,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import type { Action, AuctionView, BuildStep, CreateView, DraftView, DreamView, ModeId, RunView, SpinView } from '../../shared/api.ts';
 import type { LineupPlayer, Player, TeamSetup } from '../../shared/types.ts';
-import { db, STATS } from '../../shared/db.ts'; import { loadFromDisk } from '../../shared/load-node.ts';
+import { db, STATS } from '../../shared/db.ts'; import { loadFromDisk } from '../../shared/load-node.ts'; import { shown } from '../../shared/board.ts';
 import { addPlayer, canTake, lineupErrors, openSlot, slotPos, SLOTS, teamErrors } from '../../shared/roster.ts';
 import { asTeam, buildRival, rivalCtx, type Base, type Ctx, type Decide, type Entrant, type Mode, type Rival } from '../../server/modes/common.ts';
 import { initRun, reduce, runView } from '../../server/modes/index.ts'; import { decideDream, decideSpin } from '../../server/modes/bots.ts';
-import { buildField, spin } from '../../server/modes/spin.ts'; import { dream } from '../../server/modes/dream.ts'; import { create, createEntrant } from '../../server/modes/create.ts';
+import { buildField, spin } from '../../server/modes/spin.ts'; import { dream } from '../../server/modes/dream.ts'; import { create, createEntrants } from '../../server/modes/create.ts';
 import { snake } from '../../server/modes/draft.ts'; import { nextAction } from './helpers.ts';
 loadFromDisk(); const P = (id: string) => { const p = db.players.get(id); assert.ok(p, `${id} is on the sheet`); return p; };
 const users = ['Tester', 'Ada Quill'], names = new Set([...users, ...[...db.players.values()].map(p => p.name), ...[...db.schools.values()].map(s => s.name)]);
@@ -50,18 +50,18 @@ test('spin: every computer squad came off the same wheels', () => { for (let i =
     assert.deepEqual(strip({ ...f.team, built: f.built }), strip(r)); assert.equal(f.built!.length, 8);
     for (const b of f.built!) if (b.kind === 'coach') { coach++; assert.ok(db.coaches.has(b.id)); } else { assert.ok(openSlot(lineup, P(b.id).pos)); lineup = addPlayer(lineup, P(b.id)); } assert.equal(coach, 1); assert.deepEqual(lineup, f.team.lineup); }
 } });
-test('dream: three coaches, four candidates a slot, three rerolls, in the qualifier and at nationals', () => { let nationals = 0; for (let i = 0; i < 12; i++) {
+test('dream: three coaches, four options a place, three single rerolls, in the qualifier and at nationals', () => { let nationals = 0; for (let i = 0; i < 12; i++) {
   const { ctx, seen, last } = play('dream', i), rivals = new Map(seen.flatMap(r => (r.view as DreamView).rivals.map(x => [x.id, x] as const))); if ((last.view as DreamView).qualified) { nationals++; assert.equal(rivals.size, 17); assert.equal(last.tournament!.teams.length, 16); } else assert.equal(rivals.size, 3);
   assert.equal(new Set([...rivals.values()].map(r => r.name)).size, rivals.size);
   for (const r of rivals.values()) { let rerolls = 0; const again = replay(dream, 'dream', ctx, { id: r.id, schoolId: r.schoolId }, decideDream, (x, a) => { const v = x.view as DreamView;
-      if (a.type === 'coach') { assert.equal(v.coachDeal.length, 3); assert.ok(v.coachDeal.includes(a.coachId)); } else { assert.equal(v.pool.length, 4); assert.equal(v.slot, SLOTS[v.lineup.length]); if (v.slot !== 'SUB') assert.ok(v.pool.every(id => P(id).pos === slotPos(v.slot!))); if (a.type === 'reroll') rerolls++; else assert.ok(a.type === 'pick' && v.pool.includes(a.playerId)); } });
+      if (a.type === 'coach') { assert.equal(v.coachDeal.length, 3); assert.ok(v.coachDeal.includes(a.coachId)); } else { assert.deepEqual(v.board.map(p => p.slot), SLOTS); for (const p of v.board) { assert.equal(p.ids.length, 4); if (p.slot !== 'SUB') assert.ok(p.ids.every(id => P(id).pos === slotPos(p.slot))); } if (a.type === 'reroll') rerolls++; else assert.ok(a.type === 'confirm' || (a.type === 'pick' && shown(v.board).includes(a.playerId))); } });
     assert.ok(rerolls <= 3); assert.deepEqual(strip(r), strip(again)); assert.equal(r.built!.length, 8); }
 } assert.ok(nationals > 0); });
-test('create: each school rebuilds one of its own with six spins and three rerolls', () => { const coaches = new Set<string>(); for (let i = 0; i < 6; i++) {
+test('create: each team rebuilds one of its own with six spins and three rerolls', () => { const coaches = new Set<string>(); for (let i = 0; i < 6; i++) {
   const { ctx, at } = play('create', i), v = at('lineup').view as CreateView; assert.equal(v.rivals.length, 15); assert.equal(new Set([v.coachId, ...v.rivals.map(r => r.coachId)]).size, 16, 'sixteen schools, sixteen coaches');
-  for (const r of v.rivals) { let spins = 0, rerolls = 0; const e = createEntrant(ctx, r.schoolId), again = replay(create, 'create', ctx, e.who, e.decide, (_, a) => { if (a.type === 'spin') spins++; if (a.type === 'reroll') rerolls++; });
+  for (const r of v.rivals) { let spins = 0, rerolls = 0; const e = createEntrants(ctx, v.schoolId!, v.lineup.filter(l => !l.player.custom).map(l => l.player.id)).find(x => x.who.schoolId === r.schoolId)!, again = replay(create, 'create', ctx, e.who, e.decide, (_, a) => { if (a.type === 'spin') spins++; if (a.type === 'reroll') rerolls++; });
     sound(r); assert.deepEqual(strip(r), strip(again)); assert.equal(spins, 6); assert.ok(rerolls <= 3); coaches.add(r.coachId!);
-    const own = P(r.built![0]!.id), stats = r.built!.filter(b => b.kind === 'stat'), now = r.lineup.filter(l => l.player.custom).map(l => l.player); assert.equal(own.schoolId, r.schoolId); assert.equal(now.length, 1);
+    const own = P(r.built![0]!.id), stats = r.built!.filter(b => b.kind === 'stat'), now = r.lineup.filter(l => l.player.custom).map(l => l.player); assert.equal(now.length, 1);
     assert.equal(stats.length, 6); assert.equal(new Set(stats.map(b => b.id)).size, 6, 'six different characters'); assert.deepEqual(new Set(stats.map(b => b.stat)), new Set(STATS)); for (const b of stats) assert.equal(b.value, P(b.id).stats[b.stat!]);
     const want: Player = { ...own, custom: true, stats: Object.fromEntries(stats.map(b => [b.stat, b.value])) as Player['stats'], total: stats.reduce((a, b) => a + b.value!, 0) }; assert.deepEqual(now[0], want); assert.deepEqual(lineupErrors(r.lineup), []); }
 } assert.equal(coaches.size, 16); });

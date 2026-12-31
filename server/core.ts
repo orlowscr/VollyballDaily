@@ -4,10 +4,12 @@ import { gzipSync } from 'node:zlib';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { type BoardRow, MODES, type Action, type ActionResponse, type Home, type ModeId, type RunView, type SpinView } from '../shared/api.ts';
 import { db } from '../shared/db.ts';
+import type { RoomAction } from '../shared/online.ts';
 import { addDays, createClock, weekStart, type Clock } from './clock.ts';
 import { GameError, type Base, type Ctx } from './modes/common.ts';
 import { initRun, reduce, runView } from './modes/index.ts';
 import { buildField } from './modes/spin.ts';
+import { openRooms } from './rooms/index.ts';
 import { BLUE_LOCK, openUniverse } from './universe.ts';
 import type { SheetBoard } from './sheet.ts';
 import type { BoardRow as BlueLockRow } from '../universes/blue-lock/api.ts';
@@ -50,6 +52,7 @@ export function createCore(o: CoreOptions) {
   const secretSeed = (label: string) => createHmac('sha256', o.secret).update(label).digest('hex');
   /** Every other universe by its id. Volleyball keeps the plain /api addresses. */
   const universes = new Map([BLUE_LOCK].map(u => [u.id, openUniverse(u, store, clock, secretSeed, fail)]));
+  const rooms = openRooms(store, clock, secretSeed, fail), codeLimit = limiter(limits.auth, 60_000);
   /** One field per day for everybody: built once from yesterday's submissions, then only read. */
   function field(day: string) {
     const hit = store.savedField(day); if (hit) return hit;
@@ -135,6 +138,10 @@ export function createCore(o: CoreOptions) {
     if (req.method === 'POST') {
       if (!sameOrigin(req)) fail(403, 'Cross-origin request refused');
       if (p[0] === 'auth' && p.length === 2 && ['guest', 'signup', 'login', 'logout'].includes(p[1]!)) return auth(p[1]!, req, res, u);
+      if (p[0] === 'rooms') {
+        const who = signedIn(); actionLimit(who.id); if (p.length === 1) { const b = await readBody(req); return rooms.create(who, b.game, b.kind); } if (p.length !== 3) fail(404, 'Not found');
+        switch (p[2]) { case 'join': codeLimit(ip(req)); return rooms.enter(who, p[1]!); case 'leave': return rooms.quit(who, p[1]!); case 'away': return rooms.away(who, p[1]!); case 'act': return rooms.act(who, p[1]!, await readBody(req) as unknown as RoomAction); default: fail(404, 'Not found'); }
+      }
       if (p[0] === 'u') {
         const un = universes.get(p[1]!) ?? fail(404, 'Not found'); if (p[2] !== 'runs' || !(p.length === 3 || (p.length === 5 && p[4] === 'action'))) fail(404, 'Not found');
         const who = signedIn(); actionLimit(who.id); if (p.length === 3) return un.start(who, (await readBody(req)).mode);
@@ -145,6 +152,7 @@ export function createCore(o: CoreOptions) {
       if (p.length === 1) { const { mode } = await readBody(req); return MODES.includes(mode as ModeId) ? startRun(who, mode as ModeId) : fail(400, 'Unknown mode'); }
       const rev = store.revOf(p[1]!), body = await readBody(req); if (typeof body.type !== 'string') fail(400, 'Unknown action'); return act(who, p[1]!, body, rev);
     }
+    if (req.method === 'GET' && p[0] === 'rooms') { const who = signedIn(); if (p.length === 1) return rooms.list(who); if (p.length === 2) return rooms.look(who, p[1]!, url.searchParams.get('tag')); if (p.length === 3 && p[1] === 'match') return rooms.match(p[2]!, who); }
     if (req.method === 'GET' && p[0] === 'u') return (universes.get(p[1]!) ?? fail(404, 'Not found')).get(p.slice(2), url, u, signedIn);
     if (p.length === 1) switch (route) {
       case 'GET home': return home(signedIn());
@@ -191,5 +199,5 @@ export function createCore(o: CoreOptions) {
     const blueLock = (r: BlueLockRow): SheetBoard['rows'][number] => { const t = r.best?.team; return [r.name, r.points, r.runs, r.titles, ...(t ? [t.formation, TACTICS[t.tactic].name, list(t.players.map((p, i) => ({ pos: slotsOf(t.formation)[i]!, name: p.name, from: GROUP.get(p.group)?.name ?? '' })))] as const : ['', '', ''] as const)]; };
     return ([['today', 'daily', day], ['this week', 'weekly', weekStart(day)], ['all time', 'all', '0000']] as const).flatMap(([name, period, from]) => [{ tab: `Haikyuu ${name}`, rows: store.leaderboard(from, day, 'all').rows.map(haikyuu) }, { tab: `Blue Lock ${name}`, rows: un.board(period, 'all').rows.map(blueLock) }]);
   }
-  return Object.assign(handler, { store, clock, boards, /** builds today's field; called at boot and at every reset */ rollover: () => { field(clock.day()); }, close: () => store.close() });
+  return Object.assign(handler, { store, clock, boards, /** builds today's field; called at boot and at every reset */ rollover: () => { field(clock.day()); }, close: () => { rooms.close(); store.close(); } });
 }

@@ -130,7 +130,7 @@ export interface MatchSummary {
   lines: PlayerLine[]; longestRally: number;
 }
 export interface MatchResult extends MatchSummary {
-  seed: string; bestOf: 3 | 5; teams: [TeamSetup, TeamSetup];
+  seed: string; bestOf: 1 | 3 | 5; /** points a set is played to, 25 when absent */ points?: 15; teams: [TeamSetup, TeamSetup];
   reports: [TeamReport, TeamReport]; rallies: Rally[];
 }
 
@@ -149,6 +149,7 @@ export interface Stage {
   rounds: { name: string; fixtures: Fixture[] }[];
 }
 export interface Tournament {
+  /** online draft: the teams led by people, whose gameplans nobody else changes */ people?: string[];
   format: FormatId; seed: string; teams: TeamSetup[]; userTeamId: string;
   stages: Stage[]; stageIdx: number; roundIdx: number; done: boolean;
   /** stage id where each eliminated team stopped; champion -> 'champion', runner-up -> 'runnerUp' */

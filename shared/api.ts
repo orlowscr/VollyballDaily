@@ -1,4 +1,5 @@
 /** HTTP contract between server/ and web/. Both sides import these types; neither redefines them. */
+import type { Place } from './board.ts';
 import type { Body } from './body.ts';
 import type { Fixture, LineupPlayer, MatchResult, PlanId, Player, Pos, Slot, StatKey, TeamSetup, Tournament } from './types.ts';
 export type ModeId = 'auction' | 'draft' | 'spin' | 'create' | 'dream';
@@ -63,11 +64,11 @@ export interface CreateView extends SquadView {
   kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
   landed?: string; /** the reel shown while spinning, landed player last */ reel?: string[];
   taken: { key: TakeKey; value: number; fromId: string }[]; remaining: TakeKey[];
-  built?: Player; potential?: number; offers?: { schoolId: string; tier: 'Powerhouse' | 'Contender' | 'Challenger' | 'Project'; pitch: string; strength: number; recruitBoost: number }[];
+  built?: Player; potential?: number; /** teams of random characters; `squad` is everybody but the user's player */ offers?: { schoolId: string; coachId: string; squad: string[]; pitch: string; strength: number }[];
 }
 /** steps: coach -> draft -> lineup -> qualifier -> nationals -> done (qualifier and nationals both use `tournament`) */
 export interface DreamView extends SquadView {
-  kind: 'dream'; rivals: RivalView[]; coachDeal: string[]; rerollsLeft: number; /** which slot is being drafted, and its private pool */ slot?: Slot; pool: string[];
+  kind: 'dream'; rivals: RivalView[]; coachDeal: string[]; rerollsLeft: number; /** every place with its options and the choice so far */ board: Place<Slot>[];
   qualifier?: Tournament; qualified?: boolean;
 }
 /**
@@ -77,14 +78,15 @@ export interface DreamView extends SquadView {
 export type Action =
   | { type: 'school'; schoolId: string }            // draft
   | { type: 'coach'; coachId: string }              // draft, auction, dream
-  | { type: 'pick'; playerId: string }              // draft, dream
+  | { type: 'pick'; playerId: string }              // draft; dream: marks him for his place, or takes the mark off
   | { type: 'bid'; amount: number }                 // auction
   | { type: 'limit'; amount: number }               // auction: bid for the user in the smallest steps, up to this amount
   | { type: 'pass' }                                // auction: let the rivals finish this lot
   | { type: 'sign'; playerId: string }              // auction freeAgents, at the minimum bid
   | { type: 'pull' }                                // spin: school reel
   | { type: 'spin' }                                // spin: player wheel (and the bonus coach pull); create: character reel
-  | { type: 'reroll' }                              // create, dream
+  | { type: 'reroll'; playerId?: string }           // create; dream: swaps this one player, never the others
+  | { type: 'confirm' }                             // dream: the seven are final
   | { type: 'setup'; name: string; pos: Pos; cm?: number; kg?: number } // create
   | { type: 'take'; key: TakeKey }                  // create
   | { type: 'offer'; schoolId: string }             // create

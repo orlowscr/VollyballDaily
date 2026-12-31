@@ -9,5 +9,5 @@ export const MODE: Record<ModeId, { name: string; line: string }> = {
   auction: { name: 'Auction', line: 'Outbid your rivals on the same budget.' },
   spin: { name: 'Spin', line: 'Spin for a team, then for one of its players.' },
   create: { name: 'Create', line: 'Build your own player, one stat at a time.' },
-  dream: { name: 'Dream Team', line: 'Choose one player for each position from a small deal.' },
+  dream: { name: 'Dream Team', line: 'Choose one of four for every place, all on one page.' },
 };

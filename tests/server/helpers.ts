@@ -60,7 +60,9 @@ export function nextAction(r: RunView): Action | null {
       const p = P(c.landed!), gain = (k: StatKey) => { const flat = Object.fromEntries(STATS.map(s => [s, 3])) as Player['stats'], at = (v: number) => roleValue({ ...p, pos: c.pos!, stats: { ...flat, [k]: v } }); return at(p.stats[k]) - at(3); };
       const key = [...c.remaining].sort((a, b) => gain(b) - gain(a))[0]!; return c.rerollsLeft && gain(key) <= 0 ? { type: 'reroll' } : { type: 'take', key }; }
     case 'dream': { const d = v as DreamView; if (r.step === 'coach') return { type: 'coach', coachId: coach(d.coachDeal) };
-      const id = best(d.pool, fit), better = [...db.players.values()].filter(p => p.pos === P(id).pos && roleValue(p) > roleValue(P(id))).length; return d.rerollsLeft && better > 4 ? { type: 'reroll' } : { type: 'pick', playerId: id }; }
+      const open = d.board.filter(p => !p.pick); if (!open.length) return { type: 'confirm' };
+      const better = (id: string) => [...db.players.values()].filter(p => p.pos === P(id).pos && roleValue(p) > roleValue(P(id))).length, poor = open.map(p => ({ p, n: Math.min(...p.ids.map(better)) })).sort((a, b) => b.n - a.n)[0]!;
+      return d.rerollsLeft && poor.n > 2 ? { type: 'reroll', playerId: [...poor.p.ids].sort((a, b) => roleValue(P(a)) - roleValue(P(b)))[0]! } : { type: 'pick', playerId: best(open[0]!.ids, fit) }; }
   }
 }
 /** Plays until done or until `stop` says so. `each` sees every state. */

@@ -6,10 +6,11 @@ import { TACTICS, type Player } from '../../../universes/blue-lock/rules.ts';
 import { Choice, reducedMotion, Section, Tabs } from '../ui.tsx';
 import { look, paint, viewFor, type View } from './draw.ts';
 import { Chemistry, Club, Compare, Face, Five, Name, PlayerDialog } from './parts.tsx';
+import type { Live } from '../online/live.tsx';
 type Speed = '1' | '2' | '4' | '8';
 const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0')}`;
-export function Viewer({ m, you, stage, back, seed }: { m: Match; you: 0 | 1 | null; stage: string; back: ReactNode; seed?: string }) {
-  const calm = useMemo(reducedMotion, []), [t, setT] = useState(0), [playing, setPlaying] = useState(!calm), [speed, setSpeed] = useState<Speed>('1'), [seen, setSeen] = useState(0), [tab, setTab] = useState<'stats' | 'teams'>('stats'), [open, setOpen] = useState<Player | null>(null);
+export function Viewer({ m, you, stage, back, seed, live }: { m: Match; you: 0 | 1 | null; stage: string; back: ReactNode; seed?: string; live?: Live }) {
+  const calm = useMemo(reducedMotion, []), [t, setT] = useState(0), [playing, setPlaying] = useState(!calm && !live), [together, setTogether] = useState(!!live), shared = useRef(live), [speed, setSpeed] = useState<Speed>('1'), [seen, setSeen] = useState(0), [tab, setTab] = useState<'stats' | 'teams'>('stats'), [open, setOpen] = useState<Player | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), deck = useRef<HTMLDivElement>(null), view = useRef<View>(viewFor(360, 480)), now = useRef(0), style = useMemo(() => look(m, you, calm), [m, you, calm]);
   const said = useMemo(() => commentate(m), [m]), end = m.seconds, ended = t >= end, late = m.events.find(e => e.type === 'extra')?.t, shownEnd = late !== undefined && Math.max(t, seen) < late ? late : end, [l, r] = you === 1 ? [1, 0] as const : [0, 1] as const;
   const score = useMemo(() => m.events.findLast(e => e.type === 'goal' && e.t <= t)?.score ?? [0, 0] as [number, number], [m, t]);
@@ -25,22 +26,28 @@ export function Viewer({ m, you, stage, back, seed }: { m: Match; you: 0 | 1 | n
       if (!calm || m.events.some(e => e.t > was && e.t <= now.current)) draw(); if (n - told > 120 || now.current >= end) { told = n; setT(now.current); setSeen(s => Math.max(s, now.current)); } if (now.current >= end) { setPlaying(false); draw(); } };
     id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
   }, [playing, speed, end, m, calm, draw]);
+  shared.current = live;
+  useEffect(() => { // online: the moment comes from the clock both players share
+    if (!together) return; let id = 0, told = 0; const step = (n: number) => { id = requestAnimationFrame(step); if (document.hidden) return; const to = Math.max(0, Math.min(end, shared.current!.now() / 1000)), was = now.current; if (to === was) return; now.current = to;
+      if (!calm || m.events.some(e => e.t > was && e.t <= to)) draw(); if (n - told > 120 || to >= end) { told = n; setT(to); setSeen(s => Math.max(s, to)); } if (to >= end) { setTogether(false); draw(); } };
+    id = requestAnimationFrame(step); return () => cancelAnimationFrame(id);
+  }, [together, end, m, calm, draw]);
   const lines = said.filter(x => x.t <= t), latest = lines.at(-1), men = [...m.teams[0].players, ...m.teams[1].players], goals = m.events.filter((e): e is Ev & { p: number } => e.type === 'goal' && e.t <= Math.max(seen, t));
   const name = (s: 0 | 1) => <Club name={m.teams[s].name} color={m.teams[s].color} you={you === s} />;
   return <div className="match bl"><h1 className="sr">{m.teams[l].name} against {m.teams[r].name}, {stage}</h1>
     <div className="score">{[l, r].map((s, i) => <div key={s} className={`score-team s${i}` + (you === s ? ' mine' : '')}><strong><i className="kit-dot" style={{ background: style.colors[s] }} />{name(s)}</strong><small>{TACTICS[m.teams[s].tactic].name}</small></div>)}
       <p className="score-num"><b>{score[l]}</b><i>–</i><b>{score[r]}</b></p><p className="score-sets">{stage}, {ended ? 'full time' : `${clock(t)}, ${late !== undefined && t >= late ? 'extra time, next goal wins' : t < m.half ? 'first half' : 'second half'}`}</p><p className="sr" aria-live="polite">{m.teams[l].name} {score[l]}, {m.teams[r].name} {score[r]}</p></div>
-    <div className="arena"><div className="arena-main"><div className="court-box" ref={box}><canvas ref={canvas} onClick={() => ended ? undefined : setPlaying(!playing)} role="img" aria-label="Pitch with ten players. The commentary describes what happens." /></div>
+    <div className="arena"><div className="arena-main"><div className="court-box" ref={box}><canvas ref={canvas} onClick={() => ended || together ? undefined : setPlaying(!playing)} role="img" aria-label="Pitch with ten players. The commentary describes what happens." /></div>
       <div className="deck" ref={deck}><p className="news only-narrow">{latest?.text ?? 'The teams are ready.'}</p>
-        <div className="timeline"><span>{clock(t)}</span><div className="track"><input type="range" aria-label="Match timeline" min={0} max={shownEnd} step={.2} value={Math.min(t, shownEnd)} aria-valuetext={`${clock(t)} of ${clock(shownEnd)}`} onChange={e => { const v = Number(e.target.value); go(v >= shownEnd - .2 && shownEnd === end ? end : v); }} />{goals.map(g => <i key={g.t} style={{ left: `${g.t / shownEnd * 100}%`, background: style.colors[g.side] }} title={`${men[g.p]!.short}, ${clock(g.t)}`} />)}</div><span>{ended ? 'Ended' : `${clock(shownEnd - t)} left`}</span></div>
-        <div className="controls"><button className={'btn' + (ended ? '' : ' primary')} onClick={() => { if (ended) go(0); setPlaying(ended || !playing); }}>{ended ? 'Watch again' : playing ? 'Pause' : 'Play'}</button><Choice<Speed> label="Speed" value={speed} onChange={setSpeed} options={(['1', '2', '4', '8'] as const).map(id => ({ id, name: id + 'x' }))} />
-          <button className="btn" disabled={t === 0} onClick={() => { go(0); setPlaying(true); }}>Restart</button><button className="btn" disabled={ended} onClick={() => { setPlaying(false); go(end); }}>Skip match</button>{ended && back}</div></div></div>
+        <div className="timeline"><span>{clock(t)}</span><div className="track"><input type="range" disabled={together} aria-label="Match timeline" min={0} max={shownEnd} step={.2} value={Math.min(t, shownEnd)} aria-valuetext={`${clock(t)} of ${clock(shownEnd)}`} onChange={e => { const v = Number(e.target.value); go(v >= shownEnd - .2 && shownEnd === end ? end : v); }} />{goals.map(g => <i key={g.t} style={{ left: `${g.t / shownEnd * 100}%`, background: style.colors[g.side] }} title={`${men[g.p]!.short}, ${clock(g.t)}`} />)}</div><span>{ended ? 'Ended' : `${clock(shownEnd - t)} left`}</span></div>
+        <div className="controls">{together ? live!.controls : <><button className={'btn' + (ended ? '' : ' primary')} onClick={() => { if (ended) go(0); setPlaying(ended || !playing); }}>{ended ? 'Watch again' : playing ? 'Pause' : 'Play'}</button><Choice<Speed> label="Speed" value={speed} onChange={setSpeed} options={(['1', '2', '4', '8'] as const).map(id => ({ id, name: id + 'x' }))} />
+          <button className="btn" disabled={t === 0} onClick={() => { go(0); setPlaying(true); }}>Restart</button><button className="btn" disabled={ended} onClick={() => { setPlaying(false); go(end); }}>Skip match</button>{ended && back}</>}</div></div></div>
       <aside className="calls"><h2 className="label">Commentary</h2><ol>{lines.length ? [...lines].reverse().slice(0, ended ? 400 : 60).map(x => <li key={x.t + x.text} className={(x.big ? 'big' : '') + (you === x.side && !['half', 'extra', 'end'].includes(x.ev.type) ? ' mine' : '')} style={{ borderColor: style.colors[x.side] }}><small>{clock(x.t)}</small>{x.text}</li>) : <li>The teams are ready.</li>}</ol></aside></div>
     <div className="run-col">{ended && <Final m={m} l={l} r={r} name={name} />}
       <Tabs label="Match information" value={tab} onChange={setTab} options={[{ id: 'stats', name: ended ? 'Player stats' : 'So far' }, { id: 'teams', name: 'Teams' }]} />
       {tab === 'stats' ? ended ? <div className="split">{[l, r].map(s => <Box key={s} m={m} s={s} title={name(s)} />)}</div> : <SoFar m={m} t={t} l={l} r={r} name={name} />
         : <><Compare a={m.teams[l]} b={m.teams[r]} youA={you === l} youB={you === r} /><div className="split">{[l, r].map(s => <Section key={s} title={name(s)}><Five side={m.teams[s]} onOpen={setOpen} /><h3 className="near">Chemistry</h3><Chemistry list={m.teams[s].players} /></Section>)}</div></>}
-      {seed && <p className="fine more">Match seed {seed}. The same teams with the same seed play the same match.</p>}{!ended && <div className="row more">{back}</div>}</div>
+      {seed && <p className="fine more">Match seed {seed}. The same teams with the same seed play the same match.</p>}{!ended && !together && <div className="row more">{back}</div>}</div>
     {open && <PlayerDialog p={open} onClose={() => setOpen(null)} />}</div>;
 }
 type NameOf = (s: 0 | 1) => ReactNode;

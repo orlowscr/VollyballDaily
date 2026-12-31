@@ -14,6 +14,7 @@ import { catalogOf } from '../shared/load.ts';
 import m1 from './migrations/001_init.sql';
 import m2 from './migrations/002_new_cast.sql';
 import m3 from './migrations/003_universes.sql';
+import m4 from './migrations/004_rooms.sql';
 import { createClock } from './clock.ts';
 import { createCore, fail } from './core.ts';
 import { sendBoards } from './sheet.ts';
@@ -59,7 +60,7 @@ export class Game {
     this.state = state; this.env = env;
     if (!db.config) loadCatalog(catalogOf({ schools, players, coaches, synergies, gameplans, config }));
     const sql = adapt(state);
-    this.app = createCore({ sql, migrations: [['001_init.sql', m1], ['002_new_cast.sql', m2], ['003_universes.sql', m3]], secret: secretOf(sql), clock: createClock(env.GAME_TZ || 'America/New_York'), cookieSecure: true, trustProxy: true, onBoards: () => { if (env.SHEET_URL) void state.storage.setAlarm(Date.now() + 10_000); },
+    this.app = createCore({ sql, migrations: [['001_init.sql', m1], ['002_new_cast.sql', m2], ['003_universes.sql', m3], ['004_rooms.sql', m4]], secret: secretOf(sql), clock: createClock(env.GAME_TZ || 'America/New_York'), cookieSecure: true, trustProxy: true, onBoards: () => { if (env.SHEET_URL) void state.storage.setAlarm(Date.now() + 10_000); },
       serveStatic: () => fail(404, 'Not found'), headshots: { list: () => ({}), serve: () => false } });
     if (env.SHEET_URL) void state.storage.getAlarm().then(at => { if (at === null) return state.storage.setAlarm(Date.now() + 10_000); });
   }

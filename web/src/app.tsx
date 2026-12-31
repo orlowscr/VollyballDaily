@@ -8,6 +8,7 @@ import { Empty, Failure, Loading, Page, setHeadshots } from './ui.tsx';
 
 const Home = lazy(() => import('./pages/home.tsx')), Rules = lazy(() => import('./pages/play.tsx')), Run = lazy(() => import('./pages/run.tsx'));
 const Friendly = lazy(() => import('./pages/friendly.tsx'));
+const Online = lazy(() => import('./online/haikyuu.tsx'));
 const Match = lazy(() => import('./pages/match.tsx')), Boards = lazy(() => import('./pages/boards.tsx')), Stats = lazy(() => import('./pages/stats.tsx'));
 const Players = lazy(() => import('./pages/players.tsx')), Teams = lazy(() => import('./pages/teams.tsx')), Team = lazy(() => import('./pages/team.tsx')), Coaches = lazy(() => import('./pages/coaches.tsx'));
 const Boosts = lazy(() => import('./pages/boosts.tsx')), Plans = lazy(() => import('./pages/plans.tsx'));
@@ -23,6 +24,7 @@ function route(path: string): ReactNode {
     case '': return <Home />;
     case 'play': return <Rules mode={b} key={b} />;
     case 'friendly': return <Friendly />;
+    case 'online': return <Online code={b} key={b} />;
     case 'run': if (b) return <Run id={b} key={b} />; break;
     case 'match': if (b) return <Match id={b} key={b} />; break;
     case 'players': return <Players id={b} />;
@@ -41,7 +43,7 @@ function route(path: string): ReactNode {
 const SAME: Record<Universe, Record<string, string>> = { volleyball: { players: 'players', teams: 'clubs', coaches: 'players', boosts: 'chemistry', gameplans: 'tactics', leaderboard: 'leaderboard', statistics: 'leaderboard' }, 'blue-lock': { players: 'players', clubs: 'teams', chemistry: 'boosts', tactics: 'gameplans', leaderboard: 'leaderboard' } };
 const KEEP = ['play', 'friendly', 'profile', 'login', 'signup'];
 function Universes() {
-  const u = useUniverse(), path = usePath(), first = path.split('/')[1] ?? '', to = KEEP.includes(first) ? path : '/' + (SAME[u][first] ?? '');
+  const u = useUniverse(), path = usePath(), first = path.split('/')[1] ?? '', to = first === 'online' ? '/online' : KEEP.includes(first) ? path : '/' + (SAME[u][first] ?? '');
   return <nav className="universes" aria-label="Universe">{([['volleyball', 'Haikyuu'], ['blue-lock', 'Blue Lock']] as const).map(([id, name]) => <Link key={id} in={id} to={id === u ? '/' : to} aria-current={id === u ? 'true' : undefined}>{name}</Link>)}</nav>;
 }
 class Boundary extends Component<{ children: ReactNode; path: string }, { error: Error | null; path: string }> {
@@ -53,7 +55,7 @@ class Boundary extends Component<{ children: ReactNode; path: string }, { error:
   render() { return this.state.error ? <div className="page"><Failure what="this page" error={this.state.error} retry={() => location.reload()} /></div> : this.props.children; }
 }
 const NAV: { to: string; name: string; also: string[] }[] = [
-  { to: '/', name: 'Play', also: ['/play', '/run', '/match', '/friendly'] },
+  { to: '/', name: 'Play', also: ['/play', '/run', '/match', '/friendly', '/online'] },
   { to: '/players', name: 'Players', also: ['/teams', '/coaches', '/boosts', '/gameplans', '/clubs', '/chemistry', '/tactics'] },
   { to: '/leaderboard', name: 'Leaderboard', also: ['/statistics'] },
   { to: '/profile', name: 'Profile', also: ['/login', '/signup'] },
