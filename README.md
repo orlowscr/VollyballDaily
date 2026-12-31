@@ -65,14 +65,27 @@ Put a picture named after the character in `headshots/`, for example `Tobio Kage
 
 ## Deploy
 
-One Node process and one SQLite file. On any host with a persistent disk: `npm ci`, `npm run build`, `npm start`, behind HTTPS. Set:
+**Cloudflare, from GitHub.** `wrangler.jsonc` describes it: the built pages are static files, and `server/worker.ts` runs the server with its SQLite database in one Durable Object.
+
+1. In the Cloudflare dashboard open Workers & Pages, create an application and import this repository. Name it `sixth-rotation`, build command `npm run build`, deploy command `npx wrangler deploy`. Every push to `main` then updates the site.
+2. Add the site's address under Settings, Domains & Routes, as a custom domain.
+3. For the leaderboard sheet, follow `sheets/Leaderboard.gs` and save its address as the secret `SHEET_URL`.
+
+The seed secret is made up on first start and kept in the database. `npm run cloudflare` runs this version on your computer.
+
+**Any host with a persistent disk.** One Node process and one SQLite file: `npm ci`, `npm run build`, `npm start`, behind HTTPS. Set:
 
 - `SEED_SECRET` to a long random value. Match results depend on it, so keep it private and do not change it later.
 - `COOKIE_SECURE=1`, and `TRUST_PROXY=1` only behind one reverse proxy that you control.
 - `DB_PATH` on the persistent disk, and back that file up.
 - `GAME_TZ` for the daily reset.
+- `SHEET_URL` for the leaderboard sheet, optional.
 
-It has not been deployed to a public host yet. Hosts without a persistent disk will lose accounts and results.
+It has not been deployed to a public host yet. Your own pictures in `headshots/` are only shown by the Node version.
+
+## Leaderboard sheet
+
+With `SHEET_URL` set, the top 50 of today, this week and all time go to a Google Sheet, one tab per game and period. Whoever drops out of a top 50 is deleted from it. The server works out every row, so editing the sheet does not change the game.
 
 ## Known limits
 

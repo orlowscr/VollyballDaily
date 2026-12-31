@@ -1,15 +1,21 @@
 /** All SQL lives here. Calls are synchronous, so a transaction can never interleave with another request. */
-import fs from 'node:fs';
 import { createHash, randomBytes } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite';
 import type { BoardRow, BuildStep, FieldSquad, GlobalStats, Me, ModeId, Profile, RunCard, StoredMatch } from '../shared/api.ts';
 import { MODES } from '../shared/api.ts';
 import type { MatchResult, Player, TeamSetup } from '../shared/types.ts';
 import { db as catalog, STATS } from '../shared/db.ts';
 import { addDays } from './clock.ts';
+import { BOARD_SIZE } from './sheet.ts';
 import { statusOf } from './modes/index.ts';
 import type { Base, Out } from './modes/common.ts';
+
+/** The little that the game needs from a database: node:sqlite as it is, or Cloudflare's behind server/worker.ts. */
+export type SqlValue = string | number | null | Uint8Array;
+export interface Statement { all(...a: SqlValue[]): unknown[]; get(...a: SqlValue[]): unknown; run(...a: SqlValue[]): { changes: number | bigint } }
+export interface Sql { exec(text: string): void; prepare(text: string): Statement; close(): void; /** for databases that refuse a plain BEGIN */ transaction?<T>(fn: () => T): T }
+/** File name and text, in order. */
+export type Migrations = (readonly [string, string])[];
 
 export interface User { id: string; name: string; guest: number; pass: string | null }
 export interface Run { id: string; user_id: string; mode: ModeId; day: string; ranked: number; status: string; salt: string; state: string; rev: number }
@@ -23,19 +29,17 @@ const DONE = `status = 'done' AND placement <> 'abandoned'`;
 type Usage = { id: string; uses: number; wins: number };
 
 export type Store = ReturnType<typeof openStore>;
-export function openStore(path: string) {
-  const sql = new DatabaseSync(path), cache = new Map<string, StatementSync>();
-  sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = NORMAL');
+export function openStore(sql: Sql, migrations: Migrations) {
+  const cache = new Map<string, Statement>();
   const q = (text: string) => { let s = cache.get(text); if (!s) cache.set(text, s = sql.prepare(text)); return s; };
-  const all = <T>(text: string, ...a: SQLInputValue[]) => q(text).all(...a) as T[];
-  const one = <T>(text: string, ...a: SQLInputValue[]) => q(text).get(...a) as T | undefined;
-  const run = (text: string, ...a: SQLInputValue[]) => q(text).run(...a);
-  const tx = <T>(fn: () => T): T => { sql.exec('BEGIN IMMEDIATE'); try { const r = fn(); sql.exec('COMMIT'); return r; } catch (e) { sql.exec('ROLLBACK'); throw e; } };
+  const all = <T>(text: string, ...a: SqlValue[]) => q(text).all(...a) as T[];
+  const one = <T>(text: string, ...a: SqlValue[]) => q(text).get(...a) as T | undefined;
+  const run = (text: string, ...a: SqlValue[]) => q(text).run(...a);
+  const tx = <T>(fn: () => T): T => { if (sql.transaction) return sql.transaction(fn); sql.exec('BEGIN IMMEDIATE'); try { const r = fn(); sql.exec('COMMIT'); return r; } catch (e) { sql.exec('ROLLBACK'); throw e; } };
 
   sql.exec('CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
-  const dir = new URL('./migrations/', import.meta.url);
-  for (const name of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) tx(() => {
-    if (one('SELECT 1 FROM migrations WHERE name = ?', name)) return; sql.exec(fs.readFileSync(new URL(name, dir), 'utf8')); run('INSERT INTO migrations VALUES (?, ?)', name, Date.now()); });
+  for (const [name, text] of migrations) tx(() => {
+    if (one('SELECT 1 FROM migrations WHERE name = ?', name)) return; sql.exec(text); run('INSERT INTO migrations VALUES (?, ?)', name, Date.now()); });
   // Another cast than last time: runs in progress may refer to people who are gone, so they are closed. Everything finished stays.
   const cast = createHash('sha256').update(JSON.stringify([[...catalog.players.values()].map(p => [p.id, p.schoolId, p.pos, STATS.map(k => p.stats[k])]), [...catalog.coaches.keys()], [...catalog.schools.keys()]])).digest('hex');
   tx(() => { const before = one<{ value: string }>(`SELECT value FROM meta WHERE key = 'cast'`)?.value; if (before === cast) return;
@@ -117,7 +121,7 @@ export function openStore(path: string) {
   }
 
   /* ---------- boards, profiles, stats ---------- */
-  function leaderboard(from: string, to: string, mode: ModeId | 'all', meId?: string, limit = 100) {
+  function leaderboard(from: string, to: string, mode: ModeId | 'all', meId?: string, limit = BOARD_SIZE) {
     const rows = all<{ userId: string; name: string; points: number; runs: number; titles: number }>(`WITH p AS (SELECT run_id, SUM(points) pts FROM rewards WHERE day BETWEEN ?1 AND ?2 GROUP BY run_id)
       SELECT r.user_id userId, u.name, SUM(COALESCE(p.pts, 0)) points, COUNT(*) runs, SUM(r.placement = 'champion') titles FROM runs r JOIN users u ON u.id = r.user_id LEFT JOIN p ON p.run_id = r.id
       WHERE r.day BETWEEN ?1 AND ?2 AND (?3 = 'all' OR r.mode = ?3) AND r.ranked = 1 AND r.${DONE.replace('placement', 'r.placement')} AND u.guest = 0
@@ -125,7 +129,7 @@ export function openStore(path: string) {
     return { rows: rows.slice(0, limit), me: rows.find(r => r.me) };
   }
   type CardRow = { id: string; mode: ModeId; day: string; ranked: number; placement: string; label: string; points: number; team: string | null; finished_at: number };
-  const cards = (where: string, order: string, limit: number, ...a: SQLInputValue[]) => all<CardRow>(`SELECT r.id, r.mode, r.day, r.ranked, r.placement, json_extract(r.state, '$.result.label') label, r.points, r.team, r.finished_at FROM runs r JOIN users u ON u.id = r.user_id WHERE r.old = 0 AND r.status = 'done' AND r.placement <> 'abandoned' AND ${where} ORDER BY ${order} LIMIT ${limit}`, ...a)
+  const cards = (where: string, order: string, limit: number, ...a: SqlValue[]) => all<CardRow>(`SELECT r.id, r.mode, r.day, r.ranked, r.placement, json_extract(r.state, '$.result.label') label, r.points, r.team, r.finished_at FROM runs r JOIN users u ON u.id = r.user_id WHERE r.old = 0 AND r.status = 'done' AND r.placement <> 'abandoned' AND ${where} ORDER BY ${order} LIMIT ${limit}`, ...a)
     .map((r): RunCard => ({ id: r.id, mode: r.mode, day: r.day, ranked: !!r.ranked, placement: r.placement, label: r.label, points: r.points, team: r.team ? JSON.parse(r.team) as TeamSetup : undefined, at: new Date(r.finished_at).toISOString(), matchIds: all<{ id: string }>('SELECT id FROM matches WHERE run_id = ? ORDER BY rowid', r.id).map(m => m.id) }));
   const recentRuns = (userId: string, n = 6) => cards('r.user_id = ?', 'r.finished_at DESC', n, userId);
   const champions = (n = 6) => cards(`r.ranked = 1 AND r.placement = 'champion' AND u.guest = 0`, 'r.finished_at DESC', n);

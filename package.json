@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.ts",
     "build": "vite build",
     "start": "node server/index.ts",
+    "cloudflare": "vite build && wrangler dev",
     "test": "node scripts/check.ts",
     "typecheck": "tsc --noEmit",
     "balance": "node scripts/balance.ts",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "5.9",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
   }
 }

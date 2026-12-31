@@ -1,14 +1,14 @@
 /** The server side of an extra universe: its own runs, matches, points and board. Accounts and sessions are shared with volleyball. */
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { SQLInputValue } from 'node:sqlite';
 import type { BoardRow, Card, Me, Profile, RunView, StoredMatch } from '../universes/blue-lock/api.ts';
 import type { Match } from '../universes/blue-lock/engine.ts';
 import { init, MODES, reduce, RuleError, USER, view, type Action, type Ctx, type ModeId, type State } from '../universes/blue-lock/modes.ts';
 import { PLAYERS, upgrade } from '../universes/blue-lock/rules.ts';
 import { weekStart, type Clock } from './clock.ts';
 import { GameError } from './modes/common.ts';
-import { newId, type Store, type User } from './store.ts';
+import { BOARD_SIZE } from './sheet.ts';
+import { newId, type SqlValue, type Store, type User } from './store.ts';
 
 /** The rules of one universe. Another one plugs in by filling the same shape. */
 export interface Rules { id: string; /** changes when the characters change */ cast: string }
@@ -17,7 +17,7 @@ interface Row { id: string; user_id: string; mode: ModeId; day: string; ranked: 
 const PLACES = ['champion', 'runnerUp', 'semi', 'groups', 'league'], best = `CASE place ${PLACES.map((p, i) => `WHEN '${p}' THEN ${i}`).join(' ')} ELSE 9 END`;
 
 export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (label: string) => string, fail: (status: number, message: string) => never) {
-  const sql = store.raw, all = <T>(q: string, ...a: SQLInputValue[]) => sql.prepare(q).all(...a) as T[], one = <T>(q: string, ...a: SQLInputValue[]) => sql.prepare(q).get(...a) as T | undefined, run = (q: string, ...a: SQLInputValue[]) => sql.prepare(q).run(...a);
+  const sql = store.raw, all = <T>(q: string, ...a: SqlValue[]) => sql.prepare(q).all(...a) as T[], one = <T>(q: string, ...a: SqlValue[]) => sql.prepare(q).get(...a) as T | undefined, run = (q: string, ...a: SqlValue[]) => sql.prepare(q).run(...a);
   store.tx(() => { const key = `cast:${u.id}`, old = one<{ value: string }>('SELECT value FROM meta WHERE key = ?', key)?.value; if (old === u.cast) return; if (old) run(`UPDATE u_runs SET done = 1, place = 'abandoned', finished_at = ? WHERE universe = ? AND done = 0`, clock.now(), u.id); run('INSERT INTO meta VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value', key, u.cast); });
   const ctx = (r: Pick<Row, 'id' | 'salt' | 'ranked'>): Ctx => ({ seed: secret(`${u.id}:${r.id}:${r.salt}`), runId: r.id, ranked: !!r.ranked });
   const get = (id: string) => one<Row>('SELECT * FROM u_runs WHERE id = ? AND universe = ?', id, u.id);
@@ -54,7 +54,7 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
   function board(period: string, mode: string, viewer?: string) {
     const day = clock.day(), from = period === 'daily' ? day : period === 'weekly' ? weekStart(day) : '0000';
     const rows = all<{ userId: string; name: string; points: number; runs: number; titles: number }>(`SELECT r.user_id userId, a.name, SUM(r.points) points, COUNT(*) runs, SUM(r.place = 'champion') titles FROM u_runs r JOIN users a ON a.id = r.user_id WHERE r.universe = ? AND r.day BETWEEN ? AND ? AND r.ranked = 1 AND r.done = 1 AND r.place <> 'abandoned' AND a.guest = 0 AND (? = 'all' OR r.mode = ?) GROUP BY r.user_id ORDER BY points DESC, titles DESC, runs, MAX(r.finished_at), r.user_id`, u.id, from, day, mode, mode).map((r, i): BoardRow => ({ rank: i + 1, ...r, ...(r.userId === viewer ? { me: true } : {}) }));
-    return { rows: rows.slice(0, 100), me: rows.find(r => r.me), day };
+    return { rows: rows.slice(0, BOARD_SIZE), me: rows.find(r => r.me), day };
   }
   function profile(id: string): Profile {
     const a = store.user(id); if (!a) return fail(404, 'No such player');
@@ -62,7 +62,7 @@ export function openUniverse(u: Rules, store: Store, clock: Clock, secret: (labe
     const runs = all<Row>(`SELECT * FROM u_runs WHERE universe = ? AND user_id = ? AND done = 1 AND place <> 'abandoned' ORDER BY finished_at DESC LIMIT 12`, u.id, id).map((r): Card => ({ id: r.id, mode: r.mode, day: r.day, ranked: !!r.ranked, place: r.place!, points: r.points, matchIds: all<{ id: string }>('SELECT id FROM u_matches WHERE run_id = ? ORDER BY rowid', r.id).map(x => x.id) }));
     return { id, name: a.name, points: points(id), matches: m.n, wins: m.w, draws: m.d, goals: m.g, against: m.x, titles: one<{ n: number }>(`SELECT COUNT(*) n FROM u_runs WHERE universe = ? AND user_id = ? AND place = 'champion'`, u.id, id)!.n, runs };
   }
-  return { id: u.id, revOf,
+  return { id: u.id, revOf, board,
     get(p: string[], url: URL, who: User | undefined, signedIn: () => User): unknown {
       if (p.length === 1 && p[0] === 'me') return me(signedIn());
       if (p.length === 1 && p[0] === 'leaderboard') { const period = url.searchParams.get('period') ?? 'daily', mode = url.searchParams.get('mode') ?? 'all'; if (!['daily', 'weekly', 'all'].includes(period) || !['all', ...MODES].includes(mode)) return fail(400, 'Unknown leaderboard'); return board(period, mode, who?.id); }

@@ -5,3 +5,5 @@ dist/
 headshots/*
 !headshots/README.md
 backups/
+.wrangler/
+.dev.vars
