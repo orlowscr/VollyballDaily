@@ -139,6 +139,7 @@ button.cell:hover { background: var(--panel-2); }
 .took .label { white-space: nowrap; }
 
 /* ---------- reel and wheel ---------- */
+.body-facts { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 16px; } .body-facts dd { font-size: 20px; font-weight: 800; }
 .reel { position: relative; height: 120px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .reel::before, .reel::after { content: ''; position: absolute; z-index: 1; left: calc(50% - 1px); width: 2px; height: 12px; background: var(--text); }
 .reel::before { top: 0; }

@@ -56,7 +56,7 @@ export function nextAction(r: RunView): Action | null {
     case 'auction': { const a = v as AuctionView; if (r.step === 'coach') return { type: 'coach', coachId: coach(a.coachPool) }; if (r.step === 'freeAgents') return { type: 'sign', playerId: best(a.freeAgents, fit) };
       const l = a.lot!, p = P(l.playerId), worth = a.budget / (7 - a.lineup.length) * Math.exp((roleValue(p) - average(p.pos)) / 8); return l.canBid && l.minNext <= Math.min(worth, a.maxBid) ? { type: 'bid', amount: l.minNext } : { type: 'pass' }; }
     case 'spin': return { type: r.step === 'school' ? 'pull' : 'spin' };
-    case 'create': { const c = v as CreateView; if (r.step === 'setup') return { type: 'setup', name: 'Ada Quill', pos: 'OH' }; if (r.step === 'spin') return { type: 'spin' }; if (r.step === 'sign') return { type: 'offer', schoolId: c.offers![0]!.schoolId };
+    case 'create': { const c = v as CreateView; if (r.step === 'setup') return { type: 'setup', name: 'Ada Quill', pos: 'OH' }; if (r.step === 'spin' || r.step === 'body') return { type: 'spin' }; if (r.step === 'sign') return { type: 'offer', schoolId: c.offers![0]!.schoolId };
       const p = P(c.landed!), gain = (k: StatKey) => { const flat = Object.fromEntries(STATS.map(s => [s, 3])) as Player['stats'], at = (v: number) => roleValue({ ...p, pos: c.pos!, stats: { ...flat, [k]: v } }); return at(p.stats[k]) - at(3); };
       const key = [...c.remaining].sort((a, b) => gain(b) - gain(a))[0]!; return c.rerollsLeft && gain(key) <= 0 ? { type: 'reroll' } : { type: 'take', key }; }
     case 'dream': { const d = v as DreamView; if (r.step === 'coach') return { type: 'coach', coachId: coach(d.coachDeal) };

@@ -1,12 +1,12 @@
-/** Create: six spins, one stat from each character, then the offers. */
-import { AVERAGE } from '../../../shared/body.ts';
+/** Create: a spin for height and weight, six spins, one stat from each character, then the offers. */
 import { useState } from 'react';
 import type { CreateView, TakeKey } from '../../../shared/api.ts';
 import type { Pos } from '../../../shared/types.ts';
 import { db } from '../../../shared/db.ts';
 import { POSITIONS } from '../../../shared/roster.ts';
 import type { RunApi } from '../pages/run.tsx';
-import { bodyLine, BodyPick, Choice, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
+import { bodyLine, Choice, plural, PlayerCard, PlayerName, POS, school, STAT, STATS, teamName, Headshot, outOf5, TeamText } from '../ui.tsx';
+import { BodySpin } from './body.tsx';
 import { ActBar, Frame, Reel } from './shared.tsx';
 
 const HELP: Record<Pos, string> = { S: 'Technique and game sense matter most.', OH: 'Needs a bit of everything: power, technique, speed.', OPP: 'Power and jump matter most.', MB: 'Jump and speed matter most.', LI: 'Technique, game sense and speed. Never attacks.' };
@@ -17,22 +17,25 @@ export default function Create(api: RunApi) {
   return <Lab {...api} v={v} />;
 }
 function Setup({ act, busy }: RunApi) {
-  const [name, setName] = useState(''), [pos, setPos] = useState<Pos>('OH'), [body, setBody] = useState(AVERAGE);
-  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'setup', name: name.trim(), pos, ...body }); }}>
+  const [name, setName] = useState(''), [pos, setPos] = useState<Pos>('OH');
+  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'setup', name: name.trim(), pos }); }}>
     <label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
     <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS[p] }))} /><p className="fine">{HELP[pos]}</p></div>
-    <BodyPick value={body} onChange={setBody} />
     <button className="btn primary" disabled={busy}>Start</button></form></Frame>;
 }
 /** Your player filling up, one stat at a time. */
-function Sheet({ v }: { v: CreateView }) {
+function Sheet({ v, hide }: { v: CreateView; /** the spin for it is still rolling */ hide?: boolean }) {
   const sum = v.taken.reduce((a, t) => a + t.value, 0);
-  return <><h2>{v.name}</h2><p className="muted">{POS[v.pos ?? 'OH']}</p>{v.body && <p className="muted">{bodyLine(v.body)}</p>}<ul className="rows took">{STATS.map(k => { const t = v.taken.find(x => x.key === k), from = t && db.players.get(t.fromId); return <li key={k}><span className="label">{k.toUpperCase()}</span><b>{t?.value ?? '–'}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : <span className="muted">Open</span>}</span></li>; })}
+  return <><h2>{v.name}</h2><p className="muted">{POS[v.pos ?? 'OH']}</p>{v.body && !hide && <p className="muted">{bodyLine(v.body)}</p>}<ul className="rows took">{STATS.map(k => { const t = v.taken.find(x => x.key === k), from = t && db.players.get(t.fromId); return <li key={k}><span className="label">{k.toUpperCase()}</span><b>{t?.value ?? '–'}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : <span className="muted">Open</span>}</span></li>; })}
     <li><span className="label">Total</span><b>{sum}</b><span className="muted">of 30</span></li></ul></>;
 }
 function Lab({ v, act, busy, run }: RunApi & { v: CreateView }) {
-  const taking = run.step === 'take', [seen, setSeen] = useState<string | undefined>(taking ? v.landed : undefined), p = v.landed ? db.players.get(v.landed) : undefined, rolling = taking && !!v.reel && seen !== v.landed;
+  const taking = run.step === 'take', [seen, setSeen] = useState<string | undefined>(taking ? v.landed : undefined), p = v.landed ? db.players.get(v.landed) : undefined, rolling = taking && !!v.reel && seen !== v.landed, [met, setMet] = useState(!!v.body);
   const have = (k: TakeKey) => v.taken.find(t => t.key === k), n = Math.min(v.spinsTotal, v.spinsUsed + (taking ? 0 : 1));
+  if (run.step === 'body' || (run.step === 'spin' && v.bodyReel)) { const wait = !!v.body && !met;
+    return <Frame title={wait ? 'Spinning' : v.body ? 'Your height and weight' : 'Spin for height and weight'} help={wait ? 'Who will it be?' : 'For your player\'s card. They do not change his ratings.'} side={<Sheet v={v} hide={wait} />}>
+      <BodySpin body={v.body} reel={v.bodyReel} rolling={wait} onRest={() => setMet(true)} busy={busy} next="Spin for your first stat" onSpin={() => void act({ type: 'spin' })} onNext={() => { setSeen(undefined); void act({ type: 'spin' }); }}
+        small={id => { const x = db.players.get(id); return x ? <PlayerName player={x} /> : null; }} who={id => { const x = db.players.get(id)!; return <><Headshot player={x} size={72} /><div><h3>{x.name}</h3><p className="muted">{POS[x.pos]}, <TeamText n={teamName(x)} /></p></div></>; }} /></Frame>; }
   return <Frame title={rolling ? 'Spinning' : taking ? 'Take one stat' : `Spin ${n} of ${v.spinsTotal}`} help={rolling ? 'Who will it be?' : taking ? `Spin ${n} of ${v.spinsTotal}. Your choice is final.` : `Still open: ${v.remaining.map(k => k.toUpperCase()).join(', ')}.`} side={<Sheet v={v} />}>
     {rolling ? <Reel items={v.reel!} label="Characters sliding past" ms={1700} onDone={() => setSeen(v.landed)} render={id => { const x = db.players.get(id); return x ? <PlayerName player={x} /> : null; }} />
       : taking && p ? <><div className="panel landed"><div className="lot-head"><Headshot player={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS[p.pos]}, <TeamText n={teamName(p)} /></p></div><span className="total">{p.total}</span></div>

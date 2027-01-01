@@ -1,5 +1,4 @@
 /** A Blue Lock run from the first choice to the final. The server decides everything; this shows it and sends the user's choices. */
-import { AVERAGE } from '../../../shared/body.ts';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, ActionResponse, ModeId, RunView } from '../../../universes/blue-lock/api.ts';
 import { fixtureOf, inPlayoffs, PLACE, STAGE, table, through, type Cup, type Fix } from '../../../universes/blue-lock/cup.ts';
@@ -10,22 +9,23 @@ import { DreamBoard, Rerolls, type Option } from '../dreamboard.tsx';
 import { ApiError, get, message, post } from '../api.ts';
 import { Bracket, fillRounds, type BracketRound, type BracketSide } from '../bracket.tsx';
 import { DraftRoom, RoomTeamList, type RoomPick } from '../draftroom.tsx';
+import { BodySpin } from '../modes/body.tsx';
 import { ActBar, callPace, Climb, Frame, LimitBid, Reel } from '../modes/shared.tsx';
 import { Wheel } from '../modes/spin.tsx';
 import { Link, navigate } from '../router.tsx';
-import { bodyLine, BodyPick, Choice, Dialog, Empty, Failure, Loading, Note, plural, reducedMotion, Reveal, Section, setTeamColors, TeamText, wait, You } from '../ui.tsx';
+import { bodyLine, Choice, Dialog, Empty, Failure, Loading, Note, plural, reducedMotion, Reveal, Section, setTeamColors, TeamText, wait, You } from '../ui.tsx';
 import { Attrs, Browser, byIds, Chemistry, Club, Compare, Face, Five, Formation5, Kit, MODE, Name, PlayerDialog, readable, Setup, SHORT, useTitle } from './parts.tsx';
 import { CupStats, CupTeam } from './stats.tsx';
 
 interface Api { run: RunView; v: View; busy: boolean; act: (a: Action) => Promise<ActionResponse | null>; send: (a: Action) => Promise<ActionResponse | null>; commit: (r: RunView) => void }
 const STEPS: Record<ModeId, [string, string[]][]> = {
   draft: [['Name', ['setup']], ['Draft', ['draft']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], auction: [['Name', ['setup']], ['Auction', ['auction', 'sign']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
-  spin: [['Name', ['setup']], ['Spins', ['pull', 'wheel']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], create: [['Player', ['hero']], ['Attributes', ['take']], ['Club', ['offer']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
+  spin: [['Name', ['setup']], ['Spins', ['pull', 'wheel']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], create: [['Player', ['hero', 'body']], ['Attributes', ['take']], ['Club', ['offer']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
   dream: [['Name', ['setup']], ['Players', ['pick']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
 };
 const entries = (v: View) => [v.me, ...v.rivals], entry = (v: View, id: string) => entries(v).find(e => e.id === id)!;
 const squad = (v: View, e: Entry) => e.ids.map(id => BY_ID.get(id) ?? entries(v).find(x => x.hero?.id === id)?.hero).filter((p): p is Player => !!p);
-const named = (v: View) => !['setup', 'hero', 'take', 'offer'].includes(v.step);
+const named = (v: View) => !['setup', 'hero', 'body', 'take', 'offer'].includes(v.step);
 export default function Run({ id }: { id: string }) {
   const [run, setRun] = useState<RunView | null>(null), [fail, setFail] = useState<unknown>(null), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false), [leaving, setLeaving] = useState(false), lock = useRef(false), live = useRef(true), rev = useRef(0), base = `/u/blue-lock/runs/${id}`;
   const reload = useCallback(async () => { try { const r = await get<RunView>(base); if (live.current) { rev.current = r.rev; setRun(r); setFail(null); } } catch (e) { if (live.current) setFail(e); } }, [base]);
@@ -40,7 +40,7 @@ export default function Run({ id }: { id: string }) {
   const act = useCallback(async (a: Action) => { const r = await send(a); if (r) commit(r.run); return r; }, [send, commit]); useTitle(run ? `${MODE[run.view.mode].name} run` : 'Run');
   if (!run) return <div className="page">{fail ? fail instanceof ApiError && [401, 403, 404].includes(fail.status) ? <Empty action={<Link className="btn primary" to="/">Choose a mode</Link>}>{fail.status === 404 ? 'This run does not exist, or it belongs to someone else.' : fail.message}</Empty> : <Failure what="this run" error={fail} retry={reload} /> : <Loading what="your run" />}</div>;
   const v = run.view, api: Api = { run, v, busy, act, send, commit }, steps = STEPS[v.mode], at = steps.findIndex(s => s[1].includes(v.step)); setTeamColors(entries(v).filter(e => !e.group).map(e => [e.name, readable(e.color)] as const));
-  const Step = { setup: Naming, draft: Draft, auction: Auction, sign: Sign, pull: Spin, wheel: Spin, hero: Hero, take: Lab, offer: Offers, pick: Dream, lineup: Lineup, cup: Tour, done: Result }[v.step];
+  const Step = { setup: Naming, draft: Draft, auction: Auction, sign: Sign, pull: Spin, wheel: Spin, hero: Hero, body: HeroBody, take: Lab, offer: Offers, pick: Dream, lineup: Lineup, cup: Tour, done: Result }[v.step];
   return <div className="run"><header className="run-head"><h1>{MODE[v.mode].name}</h1><p className="fine">{run.ranked ? 'Ranked run' : 'Extra run, not ranked'}{v.step !== 'done' && <button className="btn quiet" onClick={() => setLeaving(true)}>End run</button>}</p>
       {named(v) && <p className="run-you"><You /> <strong><Club name={v.me.name} color={v.me.color} /></strong></p>}<ol className="run-steps">{steps.map(([n], i) => <li key={n} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><span>{n}</span></li>)}</ol></header>
     {error && <div><Note error={error} /></div>}<Step {...api} />
@@ -106,9 +106,15 @@ function Spin({ v, send, commit, busy }: Api) {
 }
 const HELP: Record<Pos, string> = { FWD: 'Shoot and Offense matter most, or Dribble, Speed and Offense. The better set counts.', MID: 'Pass, Offense and Dribble matter most.', DEF: 'Defense, Speed and Pass matter most.' };
 function Hero({ act, busy }: Api) {
-  const [name, setName] = useState(''), [nation, setNation] = useState('Japan'), [pos, setPos] = useState<Pos>('FWD'), [body, setBody] = useState(AVERAGE);
-  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'hero', name: name.trim(), nationality: nation, pos, ...body }); }}><label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label><label>Nationality<select value={nation} onChange={e => setNation(e.target.value)}>{NATIONS.filter(n => n !== 'Unconfirmed').map(n => <option key={n}>{n}</option>)}</select></label>
-    <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS_NAME[p] }))} /><p className="fine">{HELP[pos]}</p></div><BodyPick value={body} onChange={setBody} /><button className="btn primary" disabled={busy}>Start</button></form></Frame>;
+  const [name, setName] = useState(''), [nation, setNation] = useState('Japan'), [pos, setPos] = useState<Pos>('FWD');
+  return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'hero', name: name.trim(), nationality: nation, pos }); }}><label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label><label>Nationality<select value={nation} onChange={e => setNation(e.target.value)}>{NATIONS.filter(n => n !== 'Unconfirmed').map(n => <option key={n}>{n}</option>)}</select></label>
+    <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS_NAME[p] }))} /><p className="fine">{HELP[pos]}</p></div><button className="btn primary" disabled={busy}>Start</button></form></Frame>;
+}
+function HeroBody({ v, act, busy }: Api) {
+  const h = v.hero!, [met, setMet] = useState(!!h.body), wait = !!h.body && !met;
+  return <Frame title={wait ? 'Spinning' : h.body ? 'Your height and weight' : 'Spin for height and weight'} help={wait ? 'Who will it be?' : 'For your player\'s card. They do not change his ratings.'} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p>{h.body && !wait && <p className="muted">{bodyLine(h.body)}</p>}</>}>
+    <BodySpin body={h.body} reel={h.reel} rolling={wait} onRest={() => setMet(true)} busy={busy} next="Spin for your first attribute" onSpin={() => void act({ type: 'spin' })} onNext={() => void act({ type: 'confirm' })}
+      small={id => <Name p={BY_ID.get(id)!} />} who={id => { const p = BY_ID.get(id)!; return <><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} /></p></div></>; }} /></Frame>;
 }
 function Lab({ v, act, busy }: Api) {
   const h = v.hero!, p = BY_ID.get(v.from!)!, n = h.taken.length + 1;

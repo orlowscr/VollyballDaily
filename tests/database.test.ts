@@ -36,7 +36,7 @@ test('no field outside the contract', () => {
 test('no name in data/ that is not on the sheets', sheet, () => {
   const people = new Set([...roster.filter(r => !NON.includes(r.position!)), ...staff].map(r => r.name)), schools = new Set(roster.map(r => r.school));
   for (const x of [...json('players.json'), ...json('coaches.json')]) { assert.ok(people.has(x.name), x.name); assert.ok(x.id.endsWith(slug(x.name)), x.id); } for (const s of json('schools.json')) { assert.ok(schools.has(s.name) && schools.has(s.short), s.name); assert.equal(s.id, slug(s.name)); }
-  assert.deepEqual(fs.readdirSync(new URL('../data', import.meta.url)).sort(), ['coach-styles.json', 'coaches.json', 'config.json', 'gameplans.json', 'players.json', 'schools.json', 'synergies.json']);
+  assert.deepEqual(fs.readdirSync(new URL('../data', import.meta.url)).sort(), ['bodies.json', 'coach-styles.json', 'coaches.json', 'config.json', 'gameplans.json', 'players.json', 'schools.json', 'synergies.json']);
   for (const s of json('synergies.json')) for (const c of s.conditions) { assert.ok(!['players', 'coach'].includes(c.type), s.id); if (c.type === 'school') { assert.ok(db.schools.has(c.schoolId)); assert.ok(schools.has(s.name.replace(/ \d$/, '')), s.name); } }
   const all = fs.readdirSync(new URL('../data', import.meta.url)).map(f => file('data/' + f)).join(); for (const n of ['Kiyoko', 'Akimiya']) assert.ok(!all.includes(n), n);
 });

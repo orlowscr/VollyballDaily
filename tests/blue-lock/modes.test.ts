@@ -9,6 +9,7 @@ export function next(s: State): Action {
     case 'auction': return s.lot!.price < 16 && s.me.money! - (4 - s.me.ids.length) >= s.lot!.price + 2 ? { type: 'bid' } : { type: 'pass' };
     case 'pull': return { type: 'pull' }; case 'wheel': return { type: 'spin' };
     case 'hero': return { type: 'hero', name: 'Ren Asano', nationality: 'Japan', pos: 'FWD' };
+    case 'body': return s.hero!.body ? { type: 'confirm' } : { type: 'spin' };
     case 'take': return { type: 'take', attr: (['shoot', 'offense', 'dribble', 'speed', 'pass', 'defense'] as const).find(k => !s.hero!.taken.some(t => t.attr === k))! };
     case 'offer': return { type: 'offer', group: s.offers![0]! }; case 'pick': { const open = s.board!.find(p => !p.pick); return open ? { type: 'pick', id: open.ids[0]! } : { type: 'confirm' }; }
     case 'lineup': return { type: 'team', ids: s.me.ids, formation: s.me.formation!, tactic: s.me.tactic! };

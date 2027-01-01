@@ -11,6 +11,7 @@ for (const pos of ['OH', 'LI'] as const) test(`${pos}: six spins, rerolls, offer
   let run = await me.start('create'); await me.fails(run, { type: 'spin' }); await me.fails(run, { type: 'setup', name: '<>', pos }); await me.fails(run, { type: 'setup', name: 'x'.repeat(25), pos }); await me.fails(run, { type: 'setup', name: 'Ada', pos: 'QB' });
   run = (await me.act(run, { type: 'setup', name: 'Wrong', pos: 'S' })).run; run = (await me.act(run, { type: 'setup', name: '  Ada <b>Quill</b> ', pos })).run;
   assert.equal(view(run).name, 'Ada bQuillb'); assert.equal(view(run).spinsTotal, 6); await me.fails(run, { type: 'reroll' });
+  assert.equal(run.step, 'body'); await me.fails(run, { type: 'take', key: 'pwr' }); await me.fails(run, { type: 'reroll' }); run = (await me.act(run, { type: 'spin' })).run; assert.equal(run.step, 'spin'); await me.fails(run, { type: 'setup', name: 'Again', pos: 'S' });
   const seen = new Set<string>(); let spins = 0;
   while (run.step === 'spin') {
     run = (await me.act(run, { type: 'spin' })).run; spins++; if (spins === 1) await me.fails(run, { type: 'setup', name: 'Late', pos: 'S' });

@@ -61,7 +61,7 @@ export interface FieldSquad { teamId: string; seed: number | null; team: TeamSet
 export type TakeKey = StatKey;
 /** steps: setup -> spin -> take -> ... -> sign -> lineup -> tournament -> done */
 export interface CreateView extends SquadView {
-  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
+  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; /** the reel of the height and weight spin, until the first stat spin */ bodyReel?: string[]; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
   landed?: string; /** the reel shown while spinning, landed player last */ reel?: string[];
   taken: { key: TakeKey; value: number; fromId: string }[]; remaining: TakeKey[];
   built?: Player; potential?: number; /** teams of random characters; `squad` is everybody but the user's player */ offers?: { schoolId: string; coachId: string; squad: string[]; pitch: string; strength: number }[];
@@ -87,7 +87,7 @@ export type Action =
   | { type: 'spin' }                                // spin: player wheel (and the bonus coach pull); create: character reel
   | { type: 'reroll'; playerId?: string }           // create; dream: swaps this one player, never the others
   | { type: 'confirm' }                             // dream: the seven are final
-  | { type: 'setup'; name: string; pos: Pos; cm?: number; kg?: number } // create
+  | { type: 'setup'; name: string; pos: Pos } // create
   | { type: 'take'; key: TakeKey }                  // create
   | { type: 'offer'; schoolId: string }             // create
   | { type: 'swap'; slot: Slot }                    // lineup step: swap the substitute in

@@ -27,7 +27,7 @@ Open http://localhost:8787. Settings are optional: copy `.env.example` to `.env`
 | Draft | A 16-team snake draft from one shared board |
 | Auction | Six bidders with the same budget |
 | Spin | Pull a team, then spin a wheel of its players |
-| Create | Build a player from six spins, one stat at a time, then choose a team |
+| Create | Spin for a character's height and weight, build a player from six more spins, one stat at a time, then choose a team |
 | Dream Team | Choose one of four for every place, all on one page, with three single rerolls for the whole team |
 
 In every mode your opponents build their teams by the same rules and limits, and each match page shows how.

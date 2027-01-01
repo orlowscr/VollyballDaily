@@ -1,5 +1,6 @@
 /** The five Blue Lock modes as pure rules: state plus action gives a new state. Rivals build under exactly the user's rules. */
-import { validBody, type Body } from '../../shared/body.ts';
+import heights from './heights.json' with { type: 'json' };
+import { usualWeight, type Body } from '../../shared/body.ts';
 import { makeRng, type Rng } from '../../shared/rng.ts';
 import { mark, picks, replace, shown, type Place } from '../../shared/board.ts';
 import type { Match } from './engine.ts';
@@ -13,8 +14,10 @@ export const DREAM_SLOTS: Pos[] = ['FWD', 'FWD', 'MID', 'DEF', 'DEF'];
 /** Made-up clubs for the computer teams. */
 export const CLUBS: [string, string][] = [['Harbor City', '#22B8CF'], ['Red Kites', '#E5484D'], ['Iron Vale', '#A3ADBD'], ['North Star', '#F5B83D'], ['Greenfield Nine', '#30A46C'], ['Violet Union', '#A875F0'], ['Sundown SC', '#F97316'], ['Coral Bay', '#FF8FA3'], ['Silver Coast', '#DDE5EE']];
 export const USER = 'user';
+/** Characters whose height the series gives. No weight is listed for anybody. */
+const HEIGHTS = heights as Record<string, number>, TALL = Object.keys(HEIGHTS);
 export interface Entry { id: string; name: string; color: string; ids: string[]; money?: number; prices?: Record<string, number>; formation?: Formation; tactic?: TacticId; group?: string; hero?: Player }
-export type Step = 'setup' | 'draft' | 'auction' | 'sign' | 'pull' | 'wheel' | 'hero' | 'take' | 'offer' | 'pick' | 'lineup' | 'cup' | 'done';
+export type Step = 'setup' | 'draft' | 'auction' | 'sign' | 'pull' | 'wheel' | 'hero' | 'body' | 'take' | 'offer' | 'pick' | 'lineup' | 'cup' | 'done';
 export interface Result { place: string; label: string; points: number; breakdown: { label: string; points: number }[] }
 export interface State {
   mode: ModeId; step: Step; n: number; me: Entry; rivals: Entry[];
@@ -22,13 +25,13 @@ export interface State {
   lots?: string[]; lot?: { id: string; price: number; leader?: string }; sold?: { id: string; team: string | null; price: number }[]; log?: { team: string; amount: number }[];
   /** auction: what the latest action did, for the page to play back. No team: the lot is still open. */ last?: { id: string; calls: { team: string; amount: number }[]; team?: string | null; price?: number };
   pulled?: { group: string; reel: string[] }; wheel?: string[]; landed?: string;
-  hero?: { name: string; nationality: string; pos: Pos; body?: Body; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[]; /** Create: the four random team-mates that come with each offer */ squads?: Record<string, string[]>;
+  hero?: { name: string; nationality: string; pos: Pos; body?: Body; /** the reel of the height and weight spin */ reel?: string[]; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[]; /** Create: the four random team-mates that come with each offer */ squads?: Record<string, string[]>;
   /** Dream Team: every place with its options and the choices so far */ board?: Place<Pos>[]; /** Dream Team before the board: the options for one place */ deal?: string[]; seen?: string[];
   cup?: Cup; matchIds: string[]; wins: number; result?: Result;
 }
 export type Action =
   | { type: 'setup'; name: string; color: string } | { type: 'pick'; id: string } | { type: 'bid' } | { type: 'limit'; amount: number } | { type: 'pass' } | { type: 'sign'; id: string } | { type: 'pull' } | { type: 'spin' } | { type: 'reroll'; /** Dream Team: the one player to swap */ id?: string } | { type: 'confirm' }
-  | { type: 'hero'; name: string; nationality: string; pos: Pos; cm?: number; kg?: number } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
+  | { type: 'hero'; name: string; nationality: string; pos: Pos } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
   | { type: 'team'; ids: string[]; formation: Formation; tactic: TacticId } | { type: 'play' } | { type: 'skip'; to: 'playoffs' | 'end' } | { type: 'abandon' };
 export interface Played { id: string; stage: string; side: 0 | 1; match: Match }
 export interface Out { state: State; played: Played[] }
@@ -88,8 +91,11 @@ function act(s: State, a: Action, c: Ctx, rng: Rng, played: Played[]) {
     }
     case 'hero': {
       if (a.type !== 'hero') return never(s); need(POSITIONS.includes(a.pos), 'Choose a position'); need([...NATIONS, 'Unconfirmed'].includes(a.nationality), 'Choose a nationality'); const name = cleanName(a.name, 24);
-      const body = { cm: a.cm, kg: a.kg }, given = a.cm !== undefined || a.kg !== undefined; need(!given || validBody(body), 'Choose a height and a weight from the lists');
-      s.hero = { name, nationality: a.nationality, pos: a.pos, ...(given ? { body: body as Body } : {}), taken: [] }; s.rerolls = CFG.create.rerolls; s.seen = []; s.from = heroSpin(s.seen, rng); s.step = 'take'; return;
+      s.hero = { name, nationality: a.nationality, pos: a.pos, taken: [] }; s.step = 'body'; return;
+    }
+    case 'body': { // spin for a height and a weight, then on to the attributes
+      const h = s.hero!; if (a.type === 'spin') { need(!h.body, 'You already have a height and a weight'); const from = rng.pick(TALL), cm = HEIGHTS[from]!; h.body = { cm, kg: usualWeight(cm), from, about: true }; h.reel = [...Array.from({ length: 13 }, () => rng.pick(TALL)), from]; return; }
+      if (a.type !== 'confirm') return never(s); need(h.body, 'Spin for a height and a weight first'); delete h.reel; s.rerolls = CFG.create.rerolls; s.seen = []; s.from = heroSpin(s.seen, rng); s.step = 'take'; return;
     }
     case 'take': {
       if (a.type === 'reroll') { need(s.rerolls! > 0, 'No rerolls left'); s.rerolls!--; s.from = heroSpin(s.seen!, rng); return; }

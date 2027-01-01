@@ -1,5 +1,5 @@
 /** Shared text helpers and interface pieces. See docs/DESIGN.md for the rules they follow. */
-import { HEIGHT, heightText, WEIGHT, weightText, type Body } from '../../shared/body.ts';
+import { heightText, weightText, type Body } from '../../shared/body.ts';
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ActiveSynergy, Coach, Condition, Effect, Player, Pos, Skill, StatKey, Stats, Synergy, TeamReport, TeamSetup } from '../../shared/types.ts';
 import { db } from '../../shared/db.ts';
@@ -190,13 +190,8 @@ export function PlayerRow({ player: p, to, onSelect, sub, labels = false }: { pl
   return to ? <Link className="prow" to={to}>{inner}</Link> : onSelect ? <button type="button" className="prow" onClick={() => onSelect(p)}>{inner}</button> : <div className="prow">{inner}</div>;
 }
 /* ---------- height and weight of a created player ---------- */
-export const bodyLine = (b?: Body) => b ? `${heightText(b.cm)}, ${weightText(b.kg)}` : '';
-export const BodyFacts = ({ body: b }: { body: Body }) => <><div><dt>Height</dt><dd>{heightText(b.cm)}</dd></div><div><dt>Weight</dt><dd>{weightText(b.kg)}</dd></div></>;
-export function BodyPick({ value: b, onChange }: { value: Body; onChange: (b: Body) => void }) {
-  const list = (r: { min: number; max: number }, text: (n: number) => string) => Array.from({ length: r.max - r.min + 1 }, (_, i) => <option key={i} value={r.min + i}>{text(r.min + i)}</option>);
-  return <div className="stack tight"><div className="two"><label>Height<select value={b.cm} onChange={e => onChange({ ...b, cm: +e.target.value })}>{list(HEIGHT, heightText)}</select></label>
-    <label>Weight<select value={b.kg} onChange={e => onChange({ ...b, kg: +e.target.value })}>{list(WEIGHT, weightText)}</select></label></div><p className="fine">For your player's card only. They do not change his ratings.</p></div>;
-}
+export const bodyLine = (b?: Body) => b ? `${heightText(b.cm)}, ${weightText(b.kg, b.about)}` : '';
+export const BodyFacts = ({ body: b }: { body: Body }) => <><div><dt>Height</dt><dd>{heightText(b.cm)}</dd></div><div><dt>Weight</dt><dd>{weightText(b.kg, b.about)}</dd></div></>;
 export function PlayerDialog({ player: p, onClose, teammates, children }: { player: Player; onClose: () => void; teammates?: Player[]; children?: ReactNode }) {
   const coach = coachOf(p.schoolId), mates = teammatesIn(p, [...db.players.values()]);
   const boosts = db.synergies.filter(s => s.conditions.some(c => c.type === 'players' && c.ids.includes(p.id)));
