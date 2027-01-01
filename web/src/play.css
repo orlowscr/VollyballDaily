@@ -238,10 +238,11 @@ button.cell:hover { background: var(--panel-2); }
 .lead-h { margin-bottom: 8px; }
 .leaders { border-top: 1px solid var(--line); }
 .leaders li { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); }
-.leaders .mine { box-shadow: inset 3px 0 var(--accent); padding-left: 10px; }
+.leaders .mine { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 4px 0 var(--accent); padding-left: 12px; }
+.leaders .mine :is(.lead-n, .pname > strong), .leaders .mine > b { color: var(--accent); } .leaders .mine small { color: var(--text); }
+.leaders.first li:first-child { padding-block: 16px; } .leaders.first li:first-child .pname > strong { font-size: 20px; } .leaders.first li:first-child > b { font-size: 28px; }
 .lead-n { font-size: 20px; font-weight: 800; color: var(--muted); text-align: center; } .leaders li > b { font-size: 22px; font-weight: 800; } .leaders.small li > b { font-size: 18px; } .leaders.small .lead-n { font-size: 16px; }
 .lead-pos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 32px 40px; align-items: start; }
-.mvp.mine { border-color: var(--accent); } .lead-r { display: grid; text-align: center; } .lead-r b { font-size: 28px; font-weight: 900; line-height: 1.1; }
 .team-rows button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px; border: 0; background: none; text-align: left; } .team-rows button > small { flex: none; }
 .team-rows button:hover { background: var(--panel-2); } .team-rows .mine { box-shadow: inset 3px 0 var(--accent); padding-left: 12px; }
 .team-open:hover { text-decoration: underline; text-underline-offset: 3px; }

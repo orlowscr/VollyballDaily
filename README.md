@@ -32,7 +32,7 @@ Open http://localhost:8787. Settings are optional: copy `.env.example` to `.env`
 
 In every mode your opponents build their teams by the same rules and limits, and each match page shows how.
 
-**Stats and teams** is on every tournament page, online drafts included: the MVP, the top five, the top five for each position, your own players' numbers, and every team with its players, line-up or formation, tactics and matches. A single match has the same lists under **Top players** and **Teams** once it is over. Old runs open from your profile.
+**Stats and teams** is on every tournament page, online drafts included: the MVP ranking of five players, the top five for each position, your own players' numbers, and every team with its players, line-up or formation, tactics and matches. A single match has the same lists under **Top players** and **Teams** once it is over. Old runs open from your profile.
 
 **Skip to playoffs** plays your qualifying matches for you, and **Sim playoffs** plays the rest. The bracket stays on the page during the playoffs and after the run. Your own team carries a "You" tag everywhere.
 

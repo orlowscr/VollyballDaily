@@ -12,16 +12,15 @@ export interface Kit {
   cols: [short: string, long: string, value: (n: number[]) => string | number][];
 }
 const show = (x: number) => x.toFixed(1);
-function List({ rows, kit, small }: { rows: Line[]; kit: Kit; small?: boolean }) {
-  return <ol className={small ? 'leaders small' : 'leaders'}>{rows.map((l, i) => { const p = kit.who(l); return <li key={l.team + l.id} className={l.team === kit.mine ? 'mine' : undefined}><span className="lead-n">{i + 1}</span>{p.face(small ? 36 : 44)}
+function List({ rows, kit, small, first }: { rows: Line[]; kit: Kit; small?: boolean; /** make number one stand out */ first?: boolean }) {
+  return <ol className={small ? 'leaders small' : first ? 'leaders first' : 'leaders'}>{rows.map((l, i) => { const p = kit.who(l); return <li key={l.team + l.id} className={l.team === kit.mine ? 'mine' : undefined}><span className="lead-n">{i + 1}</span>{p.face(small ? 36 : first && !i ? 64 : 44)}
     <span className="pname"><strong>{p.name}</strong><small>{p.pos}, <TeamText n={p.from} /></small><small>Playing for {kit.side(l.team)}</small><small>{kit.words(l, p.pos)}</small></span><b>{show(l.rating)}</b></li>; })}</ol>;
 }
-/** The MVP, the five best, and the five best in every position. */
+/** The MVP ranking: five players, the MVP first; and the five best in every position. */
 export function TopPlayers({ lines, kit, mvp, soFar }: { lines: Line[]; kit: Kit; /** one match: the player already named there */ mvp?: Line; soFar?: boolean }) {
   const all = ranked(lines), best = mvp ?? all[0]; if (!best) return <p className="muted">The best players are listed here after the first match.</p>;
-  const p = kit.who(best), min = enough(lines), one = mvp || min < 2;
-  return <div className="stack"><div className={'panel mvp' + (best.team === kit.mine ? ' mine' : '')}>{p.face(64)}<div className="grow"><span className="label">{soFar ? 'MVP so far' : 'MVP'}</span><strong>{p.name}</strong><small>{p.pos}, <TeamText n={p.from} /></small><small>Playing for {kit.side(best.team)}</small><small>{kit.words(best, p.pos)}</small></div><span className="lead-r"><b>{show(best.rating)}</b><small>rating</small></span></div>
-    <div><h3 className="lead-h">Top five</h3><List rows={all.slice(0, 5)} kit={kit} /></div>
+  const min = enough(lines), one = mvp || min < 2, top = [best, ...all.filter(l => l !== best)].slice(0, 5);
+  return <div className="stack"><div><h3 className="lead-h">{soFar ? 'MVP so far' : 'MVP'}</h3><List rows={top} kit={kit} first /></div>
     <div className="lead-pos">{kit.positions.map(([code, name]) => { const rows = all.filter(l => kit.who(l).pos === code).slice(0, 5); return rows.length > 0 && <div key={code}><h3 className="lead-h">{rows.length > 1 ? `Top ${name.toLowerCase()}s` : name}</h3><List rows={rows} kit={kit} small /></div>; })}</div>
     <p className="fine">{one ? 'Match rating, out of 10.' : `Average match rating, out of 10. Players with fewer than ${min} matches come after everyone else.`}</p></div>;
 }
