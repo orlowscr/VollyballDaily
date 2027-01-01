@@ -16,7 +16,7 @@ const wheelFor = (s: SpinState, schoolId: string): Item[] => [
   ...(!s.coachId && coachOf(schoolId) ? [{ type: 'coach' as const, id: coachOf(schoolId)!.id }] : [])];
 const wheelNow = (s: SpinState): Item[] => s.step === 'wheel' ? wheelFor(s, s.schoolSpun!) : s.step === 'coachPull' ? allCoaches().map(c => ({ type: 'coach', id: c.id })) : [];
 /** A strip of names that ends on the result, for the animation only. */
-export const reel = (ids: string[], landed: string, rng: Rng, n = 14) => [...Array.from({ length: n - 1 }, () => rng.pick(ids)), landed];
+export const reel = (ids: string[], landed: string, rng: Rng, n = 22) => [...Array.from({ length: n - 1 }, () => rng.pick(ids)), landed];
 
 export const spin: Mode<SpinState> = {
   init: ctx => ({ ...base('spin', 'school'), teamName: ctx.userName, round: 1, submitted: false }),

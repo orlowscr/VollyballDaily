@@ -1,6 +1,6 @@
 /** HTTP contract between server/ and web/. Both sides import these types; neither redefines them. */
 import type { Place } from './board.ts';
-import type { Body } from './body.ts';
+import type { Body, BodyKey } from './body.ts';
 import type { Fixture, LineupPlayer, MatchResult, PlanId, Player, Pos, Slot, StatKey, TeamSetup, Tournament } from './types.ts';
 export type ModeId = 'auction' | 'draft' | 'spin' | 'create' | 'dream';
 export const MODES: ModeId[] = ['draft', 'auction', 'spin', 'create', 'dream'];
@@ -31,8 +31,8 @@ export interface SquadView {
 }
 export interface RivalView { id: string; name: string; schoolId: string; coachId?: string; lineup: LineupPlayer[]; captainId?: string; aceId?: string; plan?: PlanId;
   /** How this opponent was built, in order, by the same rules as the user. Shown when scouting. */ built?: BuildStep[] }
-/** One step of a build: a drafted, bought, spun or chosen player; a coach; or, in Create, a stat taken from a character. */
-export interface BuildStep { kind: 'player' | 'coach' | 'stat'; id: string; price?: number; stat?: StatKey; value?: number }
+/** One step of a build: a drafted, bought, spun or chosen player; a coach; or, in Create, a stat, height or weight taken from a character. */
+export interface BuildStep { kind: 'player' | 'coach' | 'stat'; id: string; price?: number; stat?: StatKey | BodyKey; value?: number }
 
 /** steps: school -> coach -> draft -> lineup -> tournament -> done */
 export interface DraftView extends SquadView {
@@ -58,11 +58,11 @@ export interface SpinView extends SquadView {
   field: FieldSquad[]; submitted: boolean; ranking?: { rank: number; of: number; seedChance: 'locked' | 'strong' | 'possible' | 'unlikely' };
 }
 export interface FieldSquad { teamId: string; seed: number | null; team: TeamSetup; owner: string; placement: string; /** true when the computer spun it */ house: boolean; built?: BuildStep[] }
-export type TakeKey = StatKey;
+export type TakeKey = StatKey | BodyKey;
 /** steps: setup -> spin -> take -> ... -> sign -> lineup -> tournament -> done */
 export interface CreateView extends SquadView {
-  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; /** the reel of the height and weight spin, until the first stat spin */ bodyReel?: string[]; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
-  landed?: string; /** the reel shown while spinning, landed player last */ reel?: string[];
+  kind: 'create'; rivals: RivalView[]; name?: string; pos?: Pos; body?: Body; spinsTotal: number; spinsUsed: number; rerollsLeft: number;
+  landed?: string; /** height and weight of the landed player */ landedBody?: Body; /** the reel shown while spinning, landed player last */ reel?: string[];
   taken: { key: TakeKey; value: number; fromId: string }[]; remaining: TakeKey[];
   built?: Player; potential?: number; /** teams of random characters; `squad` is everybody but the user's player */ offers?: { schoolId: string; coachId: string; squad: string[]; pitch: string; strength: number }[];
 }

@@ -139,17 +139,22 @@ button.cell:hover { background: var(--panel-2); }
 .took .label { white-space: nowrap; }
 
 /* ---------- reel and wheel ---------- */
-.body-facts { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 16px; } .body-facts dd { font-size: 20px; font-weight: 800; }
-.reel { position: relative; height: 120px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
-.reel::before, .reel::after { content: ''; position: absolute; z-index: 1; left: calc(50% - 1px); width: 2px; height: 12px; background: var(--text); }
-.reel::before { top: 0; }
-.reel::after { bottom: 0; }
-.reel-strip { position: absolute; left: 50%; display: flex; height: 100%; }
-.reel-cell { display: grid; place-content: center; width: 200px; padding: 0 12px; border-right: 1px solid var(--line); text-align: center; }
+.reel { position: relative; height: 120px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); cursor: pointer; }
+.reel:has(.face), .reel.tall { height: 176px; }
+.reel-window { position: absolute; inset: 0; overflow: hidden; -webkit-mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.reel::before { content: ''; position: absolute; inset: -1px auto -1px calc(50% - 100px); z-index: 1; width: 200px; border: 2px solid var(--muted); border-radius: var(--r); pointer-events: none; transition: border-color .2s, box-shadow .2s; }
+.reel.rest::before { border-color: var(--accent); box-shadow: 0 0 24px -4px var(--accent); }
+.reel-pin { position: absolute; z-index: 2; top: -8px; left: calc(50% - 10px); width: 20px; height: 20px; background: var(--accent); clip-path: polygon(0 0, 100% 0, 50% 100%); transform-origin: 50% 0; }
+.reel-strip { position: absolute; left: 50%; display: flex; height: 100%; will-change: transform; }
+.reel-cell { display: grid; place-content: center; justify-items: center; gap: 8px; width: 200px; padding: 0 12px; text-align: center; opacity: .5; transform: scale(.9); transition: opacity .12s, transform .12s; }
 .reel-cell .pname { text-align: center; }
-.reel.rest .reel-cell:last-child { color: var(--accent); }
-.reel.still { display: grid; place-content: center; padding: 16px; text-align: center; }
-.reel.still::before, .reel.still::after { content: none; }
+.reel-cell.mid { opacity: 1; transform: none; }
+.reel.rest .reel-cell { opacity: .2; transition-duration: .25s; }
+.reel.rest .reel-cell.mid { opacity: 1; animation: pop .4s ease-out; }
+.landed, .got { animation: pop .35s ease-out; }
+@keyframes pop { from { transform: scale(.94); } 55% { transform: scale(1.03); } }
+.reel.still { display: grid; cursor: default; place-content: center; padding: 16px; text-align: center; }
+.reel.still::before { content: none; }
 .got { max-width: 440px; margin: auto; }
 .got .pcard { border-color: var(--accent); }
 .got + .row, .reel + .row { justify-content: center; }
@@ -169,6 +174,11 @@ button.cell:hover { background: var(--panel-2); }
 .takes button:hover:enabled { border-color: var(--accent); }
 .takes button:disabled { border-color: var(--line); background: none; color: var(--muted); }
 .takes i { font-size: 13px; font-style: normal; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
+.takes .wide { grid-column: span 3; }
+.takes .wide b { font-size: 18px; white-space: nowrap; }
+.took .body { grid-template-columns: 64px minmax(0, 1fr); }
+.took .body small { display: block; }
+.took .body .label { text-transform: uppercase; }
 .takes b { font-size: 28px; font-weight: 800; line-height: 1.2; }
 
 /* ---------- line-up and tournament ---------- */
@@ -285,7 +295,7 @@ tfoot th { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(
   .ptable .extra .only-small { display: block; margin-bottom: 4px; }
   .lot-head h3 { font-size: 20px; }
   .bonuses li, .placings li { grid-template-columns: 1fr; }
-  .takes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .takes button { grid-column: span 2; } .takes .wide { grid-column: span 3; }
   .result { padding-top: 8px; }
   .result h2 { font-size: 32px; }
   .score { padding: 0 12px 4px; gap: 0 8px; }

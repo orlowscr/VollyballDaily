@@ -20,7 +20,7 @@ const STEPS: Record<ModeId, [string, string[]][]> = {
   draft: [['Team', ['school']], ['Coach', ['coach']], ['Draft', ['draft']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
   auction: [['Coach', ['coach']], ['Auction', ['auction']], ['Free agents', ['freeAgents']], ['Line-up', ['lineup']], ['League', ['tournament']], ['Result', ['done']]],
   spin: [['Spins', ['school', 'wheel', 'coachPull']], ['Line-up', ['lineup']], ['Championship', ['tournament']], ['Result', ['done']]],
-  create: [['Player', ['setup', 'body']], ['Stats', ['spin', 'take']], ['Offers', ['sign']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
+  create: [['Player', ['setup']], ['Stats', ['body', 'spin', 'take']], ['Offers', ['sign']], ['Line-up', ['lineup']], ['Tournament', ['tournament']], ['Result', ['done']]],
   dream: [['Coach', ['coach']], ['Players', ['draft']], ['Line-up', ['lineup']], ['Qualifier', ['qualifier']], ['Nationals', ['nationals', 'tournament']], ['Result', ['done']]],
 };
 export default function Run({ id }: { id: string }) {

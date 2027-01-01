@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Action, ActionResponse, ModeId, RunView } from '../../../universes/blue-lock/api.ts';
 import { fixtureOf, inPlayoffs, PLACE, STAGE, table, through, type Cup, type Fix } from '../../../universes/blue-lock/cup.ts';
-import { build, CFG, USER, type Entry, type View } from '../../../universes/blue-lock/modes.ts';
+import { build, CFG, openTakes, USER, type Entry, type View } from '../../../universes/blue-lock/modes.ts';
 import { arrange, ATTR_NAME, ATTRS, BY_ID, chemistry, COLORS, fit, GROUP, groupName, nationality, NATIONS, overall, POS_NAME, POSITIONS, rate, slotsOf, TACTICS, type Formation, type Player, type Pos, type TacticId } from '../../../universes/blue-lock/rules.ts';
 import { picks } from '../../../shared/board.ts';
 import { DreamBoard, Rerolls, type Option } from '../dreamboard.tsx';
 import { ApiError, get, message, post } from '../api.ts';
 import { Bracket, fillRounds, type BracketRound, type BracketSide } from '../bracket.tsx';
 import { DraftRoom, RoomTeamList, type RoomPick } from '../draftroom.tsx';
-import { BodySpin } from '../modes/body.tsx';
+import { BodyRows, BodyTakes } from '../modes/body.tsx';
+import { bodyOf } from '../../../universes/blue-lock/body.ts';
 import { ActBar, callPace, Climb, Frame, LimitBid, Reel } from '../modes/shared.tsx';
 import { Wheel } from '../modes/spin.tsx';
 import { Link, navigate } from '../router.tsx';
@@ -20,7 +21,7 @@ import { CupStats, CupTeam } from './stats.tsx';
 interface Api { run: RunView; v: View; busy: boolean; act: (a: Action) => Promise<ActionResponse | null>; send: (a: Action) => Promise<ActionResponse | null>; commit: (r: RunView) => void }
 const STEPS: Record<ModeId, [string, string[]][]> = {
   draft: [['Name', ['setup']], ['Draft', ['draft']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], auction: [['Name', ['setup']], ['Auction', ['auction', 'sign']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
-  spin: [['Name', ['setup']], ['Spins', ['pull', 'wheel']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], create: [['Player', ['hero', 'body']], ['Attributes', ['take']], ['Club', ['offer']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
+  spin: [['Name', ['setup']], ['Spins', ['pull', 'wheel']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]], create: [['Player', ['hero']], ['Attributes', ['body', 'take']], ['Club', ['offer']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
   dream: [['Name', ['setup']], ['Players', ['pick']], ['Team', ['lineup']], ['Tournament', ['cup']], ['Result', ['done']]],
 };
 const entries = (v: View) => [v.me, ...v.rivals], entry = (v: View, id: string) => entries(v).find(e => e.id === id)!;
@@ -110,17 +111,15 @@ function Hero({ act, busy }: Api) {
   return <Frame title="Create your player"><form className="form" onSubmit={e => { e.preventDefault(); void act({ type: 'hero', name: name.trim(), nationality: nation, pos }); }}><label>Name<input required minLength={2} maxLength={24} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label><label>Nationality<select value={nation} onChange={e => setNation(e.target.value)}>{NATIONS.filter(n => n !== 'Unconfirmed').map(n => <option key={n}>{n}</option>)}</select></label>
     <div className="stack tight"><span className="label">Position</span><Choice label="Position" value={pos} onChange={setPos} options={POSITIONS.map(p => ({ id: p, name: POS_NAME[p] }))} /><p className="fine">{HELP[pos]}</p></div><button className="btn primary" disabled={busy}>Start</button></form></Frame>;
 }
-function HeroBody({ v, act, busy }: Api) {
-  const h = v.hero!, [met, setMet] = useState(!!h.body), wait = !!h.body && !met;
-  return <Frame title={wait ? 'Spinning' : h.body ? 'Your height and weight' : 'Spin for height and weight'} help={wait ? 'Who will it be?' : 'For your player\'s card. They do not change his ratings.'} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p>{h.body && !wait && <p className="muted">{bodyLine(h.body)}</p>}</>}>
-    <BodySpin body={h.body} reel={h.reel} rolling={wait} onRest={() => setMet(true)} busy={busy} next="Spin for your first attribute" onSpin={() => void act({ type: 'spin' })} onNext={() => void act({ type: 'confirm' })}
-      small={id => <Name p={BY_ID.get(id)!} />} who={id => { const p = BY_ID.get(id)!; return <><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} /></p></div></>; }} /></Frame>;
-}
+/** Runs from when height and weight had a spin of their own go on from here. */
+function HeroBody({ v, act, busy }: Api) { return <Frame title="Spin for your first pick"><div className="reel still tall"><span className="muted">{v.hero!.name}: land on a character, take one thing from him</span></div><div className="row more"><button className="btn primary big" disabled={busy} onClick={() => act({ type: 'confirm' })}>Spin</button></div></Frame>; }
 function Lab({ v, act, busy }: Api) {
-  const h = v.hero!, p = BY_ID.get(v.from!)!, n = h.taken.length + 1;
-  return <Frame title="Take one attribute" help={`Spin ${n} of 6. ${HELP[h.pos]}`} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p>{h.body && <p className="muted">{bodyLine(h.body)}</p>}<ul className="rows took">{ATTRS.map(k => { const t = h.taken.find(x => x.attr === k); return <li key={k}><span className="label">{SHORT[k]}</span><b>{t?.value ?? '–'}</b><span className={t ? '' : 'muted'}>{t ? BY_ID.get(t.from)!.name : 'Open'}</span></li>; })}</ul></>}>
-    <Reveal key={p.id} at={1000} hints={hints(p)} star={overall(p) >= 90}><div className="panel landed"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><div className="takes">{ATTRS.map(k => { const have = h.taken.find(t => t.attr === k); return <button key={k} type="button" disabled={busy || !!have} onClick={() => act({ type: 'take', attr: k })} aria-label={`${ATTR_NAME[k]} ${p.attr[k]}${have ? `, you have ${have.value}` : ''}`}><i>{SHORT[k]}</i><b>{p.attr[k]}</b><small>{have ? `Have ${have.value}` : 'Take'}</small></button>; })}</div></div></Reveal>
-    <div className="row more center"><button className="btn" disabled={busy || !v.rerolls} onClick={() => act({ type: 'reroll' })}>Reroll ({v.rerolls} left)</button></div></Frame>;
+  const h = v.hero!, p = BY_ID.get(v.from!)!, open = openTakes(h), total = h.body ? 6 : 8, n = total - open.length + 1, first = !h.taken.length && v.rerolls === CFG.create.rerolls, [seen, setSeen] = useState(first ? undefined : v.from), rolling = !!h.reel && seen !== v.from;
+  return <Frame title={rolling ? 'Spinning' : 'Take one'} help={rolling ? 'Who will it be?' : `Spin ${n} of ${total}. ${HELP[h.pos]} Height and weight do not change his ratings.`} side={<><h2>{h.name} <You /></h2><p className="muted">{POS_NAME[h.pos]}, {h.nationality}</p><ul className="rows took">{ATTRS.map(k => { const t = h.taken.find(x => x.attr === k); return <li key={k}><span className="label">{SHORT[k]}</span><b>{t?.value ?? '–'}</b><span className={t ? '' : 'muted'}>{t ? BY_ID.get(t.from)!.name : 'Open'}</span></li>; })}<BodyRows about body={h.body} got={k => h.taken.find(x => x.attr === k)} who={id => BY_ID.get(id)!.name} /></ul></>}>
+    {rolling ? <Reel items={h.reel!} ms={2000} label="Characters sliding past" onDone={() => setSeen(v.from)} render={id => { const x = BY_ID.get(id)!; return <><Face p={x} size={64} /><Name p={x} /></>; }} />
+      : <><div className="panel landed"><div className="lot-head"><Face p={p} size={72} /><div><h3>{p.name}</h3><p className="muted">{POS_NAME[p.pos]}, <TeamText n={groupName(p)} />, {nationality(p)}</p></div><span className="total">{overall(p)}</span></div><div className="takes">{ATTRS.map(k => { const have = h.taken.find(t => t.attr === k); return <button key={k} type="button" disabled={busy || !!have} onClick={() => act({ type: 'take', attr: k })} aria-label={`${ATTR_NAME[k]} ${p.attr[k]}${have ? `, you have ${have.value}` : ''}`}><i>{SHORT[k]}</i><b>{p.attr[k]}</b><small>{have ? `Have ${have.value}` : 'Take'}</small></button>; })}<BodyTakes body={bodyOf(p.id)} open={open} busy={busy} onTake={attr => act({ type: 'take', attr })} /></div></div>
+          {open.includes('weight') && bodyOf(p.id) && <p className="fine near">No weights are listed for Blue Lock, so they are worked out from the height.</p>}
+          <div className="row more center"><button className="btn" disabled={busy || !v.rerolls} onClick={() => act({ type: 'reroll' })}>Reroll ({v.rerolls} left)</button></div></>}</Frame>;
 }
 function Offers({ v, act, busy }: Api) {
   const [sel, setSel] = useState<string | null>(null), hero = v.me.hero ?? build(v.hero!, USER);

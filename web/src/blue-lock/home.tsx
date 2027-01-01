@@ -27,7 +27,7 @@ const STEPS: Record<ModeId, [string, string][]> = {
   draft: [NAME, ['Draft five', 'Eight teams pick in turn from one board.'], TEAM, ['Groups', 'Two groups of four. Two go through from each.'], ...END],
   auction: [NAME, ['Bid', `${CFG.auction.budget} credits each, against five rivals.`], TEAM, ['League', 'Six teams, everyone plays everyone. Four go through.'], ...END],
   spin: [NAME, ['Pull a club', 'The reel picks one for you.'], ['Spin a player', 'One of its players joins you. Do this five times.'], TEAM, ['Groups', 'Two groups of four. Two go through from each.'], ...END],
-  create: [['Create your player', 'Name, nationality and position, then a spin for height and weight.'], ['Take attributes', 'Six spins, one attribute from each character, two rerolls.'], ['Join a club', 'Three offers, each a new random mix of players.'], TEAM, ['League', 'Seven clubs, each with a new player made the same way.'], ...END],
+  create: [['Create your player', 'Name, nationality and position.'], ['Take attributes', 'Eight spins, two rerolls. Take an attribute, the height or the weight of each character.'], ['Join a club', 'Three offers, each a new random mix of players.'], TEAM, ['League', 'Seven clubs, each with a new player made the same way.'], ...END],
   dream: [NAME, ['Choose five', 'Four options for every place, all on one page. Three single rerolls in all.'], TEAM, ['Groups', 'Two groups of four. Two go through from each.'], ...END],
 };
 export function Rules({ mode }: { mode: string }) {

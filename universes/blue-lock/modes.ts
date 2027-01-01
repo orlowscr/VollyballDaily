@@ -1,6 +1,6 @@
 /** The five Blue Lock modes as pure rules: state plus action gives a new state. Rivals build under exactly the user's rules. */
-import heights from './heights.json' with { type: 'json' };
-import { usualWeight, type Body } from '../../shared/body.ts';
+import { bodyOf } from './body.ts';
+import { BODY_KEYS, isBody, type Body, type BodyKey } from '../../shared/body.ts';
 import { makeRng, type Rng } from '../../shared/rng.ts';
 import { mark, picks, replace, shown, type Place } from '../../shared/board.ts';
 import type { Match } from './engine.ts';
@@ -14,8 +14,8 @@ export const DREAM_SLOTS: Pos[] = ['FWD', 'FWD', 'MID', 'DEF', 'DEF'];
 /** Made-up clubs for the computer teams. */
 export const CLUBS: [string, string][] = [['Harbor City', '#22B8CF'], ['Red Kites', '#E5484D'], ['Iron Vale', '#A3ADBD'], ['North Star', '#F5B83D'], ['Greenfield Nine', '#30A46C'], ['Violet Union', '#A875F0'], ['Sundown SC', '#F97316'], ['Coral Bay', '#FF8FA3'], ['Silver Coast', '#DDE5EE']];
 export const USER = 'user';
-/** Characters whose height the series gives. No weight is listed for anybody. */
-const HEIGHTS = heights as Record<string, number>, TALL = Object.keys(HEIGHTS);
+/** What one spin of Create can give: an attribute, the height or the weight. */
+export type Take = Attr | BodyKey;
 export interface Entry { id: string; name: string; color: string; ids: string[]; money?: number; prices?: Record<string, number>; formation?: Formation; tactic?: TacticId; group?: string; hero?: Player }
 export type Step = 'setup' | 'draft' | 'auction' | 'sign' | 'pull' | 'wheel' | 'hero' | 'body' | 'take' | 'offer' | 'pick' | 'lineup' | 'cup' | 'done';
 export interface Result { place: string; label: string; points: number; breakdown: { label: string; points: number }[] }
@@ -25,13 +25,13 @@ export interface State {
   lots?: string[]; lot?: { id: string; price: number; leader?: string }; sold?: { id: string; team: string | null; price: number }[]; log?: { team: string; amount: number }[];
   /** auction: what the latest action did, for the page to play back. No team: the lot is still open. */ last?: { id: string; calls: { team: string; amount: number }[]; team?: string | null; price?: number };
   pulled?: { group: string; reel: string[] }; wheel?: string[]; landed?: string;
-  hero?: { name: string; nationality: string; pos: Pos; body?: Body; /** the reel of the height and weight spin */ reel?: string[]; taken: { attr: Attr; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[]; /** Create: the four random team-mates that come with each offer */ squads?: Record<string, string[]>;
+  hero?: { name: string; nationality: string; pos: Pos; /** only in runs from when one spin gave both */ body?: Body; /** the strip shown while spinning, `from` last */ reel?: string[]; taken: { attr: Take; from: string; value: number }[] }; from?: string; rerolls?: number; offers?: string[]; /** Create: the four random team-mates that come with each offer */ squads?: Record<string, string[]>;
   /** Dream Team: every place with its options and the choices so far */ board?: Place<Pos>[]; /** Dream Team before the board: the options for one place */ deal?: string[]; seen?: string[];
   cup?: Cup; matchIds: string[]; wins: number; result?: Result;
 }
 export type Action =
   | { type: 'setup'; name: string; color: string } | { type: 'pick'; id: string } | { type: 'bid' } | { type: 'limit'; amount: number } | { type: 'pass' } | { type: 'sign'; id: string } | { type: 'pull' } | { type: 'spin' } | { type: 'reroll'; /** Dream Team: the one player to swap */ id?: string } | { type: 'confirm' }
-  | { type: 'hero'; name: string; nationality: string; pos: Pos } | { type: 'take'; attr: Attr } | { type: 'offer'; group: string }
+  | { type: 'hero'; name: string; nationality: string; pos: Pos } | { type: 'take'; attr: Take } | { type: 'offer'; group: string }
   | { type: 'team'; ids: string[]; formation: Formation; tactic: TacticId } | { type: 'play' } | { type: 'skip'; to: 'playoffs' | 'end' } | { type: 'abandon' };
 export interface Played { id: string; stage: string; side: 0 | 1; match: Match }
 export interface Out { state: State; played: Played[] }
@@ -91,16 +91,16 @@ function act(s: State, a: Action, c: Ctx, rng: Rng, played: Played[]) {
     }
     case 'hero': {
       if (a.type !== 'hero') return never(s); need(POSITIONS.includes(a.pos), 'Choose a position'); need([...NATIONS, 'Unconfirmed'].includes(a.nationality), 'Choose a nationality'); const name = cleanName(a.name, 24);
-      s.hero = { name, nationality: a.nationality, pos: a.pos, taken: [] }; s.step = 'body'; return;
+      s.hero = { name, nationality: a.nationality, pos: a.pos, taken: [] }; s.rerolls = CFG.create.rerolls; s.seen = []; spinHero(s, rng); s.step = 'take'; return;
     }
-    case 'body': { // spin for a height and a weight, then on to the attributes
-      const h = s.hero!; if (a.type === 'spin') { need(!h.body, 'You already have a height and a weight'); const from = rng.pick(TALL), cm = HEIGHTS[from]!; h.body = { cm, kg: usualWeight(cm), from, about: true }; h.reel = [...Array.from({ length: 13 }, () => rng.pick(TALL)), from]; return; }
-      if (a.type !== 'confirm') return never(s); need(h.body, 'Spin for a height and a weight first'); delete h.reel; s.rerolls = CFG.create.rerolls; s.seen = []; s.from = heroSpin(s.seen, rng); s.step = 'take'; return;
+    case 'body': { // runs from when height and weight had a spin of their own
+      if (a.type !== 'spin' && a.type !== 'confirm') return never(s); s.rerolls = CFG.create.rerolls; s.seen = []; spinHero(s, rng); s.step = 'take'; return;
     }
     case 'take': {
-      if (a.type === 'reroll') { need(s.rerolls! > 0, 'No rerolls left'); s.rerolls!--; s.from = heroSpin(s.seen!, rng); return; }
-      if (a.type !== 'take') return never(s); need(ATTRS.includes(a.attr) && !s.hero!.taken.some(t => t.attr === a.attr), 'You already have that attribute');
-      s.hero!.taken.push({ attr: a.attr, from: s.from!, value: BY_ID.get(s.from!)!.attr[a.attr] }); if (s.hero!.taken.length < 6) { s.from = heroSpin(s.seen!, rng); return; }
+      if (a.type === 'reroll') { need(s.rerolls! > 0, 'No rerolls left'); s.rerolls!--; spinHero(s, rng); return; }
+      if (a.type !== 'take') return never(s); need(openTakes(s.hero!).includes(a.attr), 'You already have that'); const value = valueOf(s.from!, a.attr); need(value !== undefined, 'His height is not listed, so neither is his weight');
+      s.hero!.taken.push({ attr: a.attr, from: s.from!, value }); if (openTakes(s.hero!).length) { spinHero(s, rng); return; }
+      delete s.hero!.reel;
       s.me.hero = build(s.hero!, USER); s.offers = rng.shuffle(GROUPS).slice(0, CFG.create.offers).map(g => g.id); s.squads = makeSquads(s.me.hero, s.offers, rng); s.step = 'offer'; return;
     }
     case 'offer': {
@@ -199,16 +199,25 @@ function dreamPick(s: State, r: Entry, slot: Pos, rng: Rng) {
   r.ids.push(choose(d, have, rng, .8).id);
 }
 /* ---------- create ---------- */
-function heroSpin(seen: string[], rng: Rng) { const id = rng.pick(PLAYERS.filter(p => !seen.includes(p.id))).id; seen.push(id); return id; }
+/** Each of the eight once: six attributes, height and weight. */
+export const openTakes = (h: Pick<NonNullable<State['hero']>, 'taken' | 'body'>): Take[] => [...ATTRS, ...(h.body ? [] : BODY_KEYS)].filter(k => !h.taken.some(t => t.attr === k));
+const valueOf = (id: string, k: Take) => k === 'height' ? bodyOf(id)?.cm : k === 'weight' ? bodyOf(id)?.kg : BY_ID.get(id)!.attr[k];
+/** Somebody new who has at least one of the open picks to give. */
+function heroSpin(seen: string[], open: Take[], rng: Rng) { const only = open.every(isBody), id = rng.pick(PLAYERS.filter(p => !seen.includes(p.id) && (!only || bodyOf(p.id)))).id; seen.push(id); return id; }
+function spinHero(s: State, rng: Rng) { s.from = heroSpin(s.seen!, openTakes(s.hero!), rng); s.hero!.reel = [...Array.from({ length: 21 }, () => rng.pick(PLAYERS).id), s.from]; }
 export function build(h: NonNullable<State['hero']>, id: string): Player {
-  const attr = Object.fromEntries(ATTRS.map(k => [k, h.taken.find(t => t.attr === k)?.value ?? 60])) as Record<Attr, number>, src = h.taken.map(t => BY_ID.get(t.from)!), best = [...h.taken].sort((a, b) => b.value - a.value)[0], traits = best ? BY_ID.get(best.from)!.traits.slice(0, 1) : [];
-  return { id: `hero-${id}`, name: h.name, short: h.name.split(' ')[0]!.slice(0, 12), nationality: h.nationality === 'Unconfirmed' ? null : h.nationality, group: '', number: 0, pos: h.pos, also: [], attr, estimated: [], traits, weapon: src[0]?.weapon ?? 'shot', style: `Built from ${src.map(p => p.short).join(', ')}.`, custom: true, ...(h.body ? { body: h.body } : {}) };
+  const attr = Object.fromEntries(ATTRS.map(k => [k, h.taken.find(t => t.attr === k)?.value ?? 60])) as Record<Attr, number>, rated = h.taken.filter(t => !isBody(t.attr)), src = rated.map(t => BY_ID.get(t.from)!), got = (k: Take) => h.taken.find(t => t.attr === k)?.value, body = h.body ?? (got('height') && got('weight') ? { cm: got('height')!, kg: got('weight')!, about: true } : undefined), best = [...rated].sort((a, b) => b.value - a.value)[0], traits = best ? BY_ID.get(best.from)!.traits.slice(0, 1) : [];
+  return { id: `hero-${id}`, name: h.name, short: h.name.split(' ')[0]!.slice(0, 12), nationality: h.nationality === 'Unconfirmed' ? null : h.nationality, group: '', number: 0, pos: h.pos, also: [], attr, estimated: [], traits, weapon: src[0]?.weapon ?? 'shot', style: `Built from ${src.map(p => p.short).join(', ')}.`, custom: true, ...(body ? { body } : {}) };
 }
-/** The computer's own player: the same six spins and two rerolls, taking the most useful attribute each time. */
+/** The computer's own player: the same eight spins and two rerolls, taking the most useful attribute each time. A poor match gives him his height or weight. */
 function botHero(id: string, rng: Rng): Player {
   const pos = rng.pick(POSITIONS), h: NonNullable<State['hero']> = { name: '', nationality: rng.pick(NATIONS.filter(n => n !== 'Unconfirmed')), pos, taken: [] }, seen: string[] = []; let re = CFG.create.rerolls;
   const good = (p: Player) => ATTRS.filter(k => !h.taken.some(t => t.attr === k)).map(k => ({ k, v: (p.attr[k] - 80) * Math.max(...WEIGHTS[pos].map(w => w[k])) })).sort((a, b) => b.v - a.v)[0]!;
-  while (h.taken.length < 6) { let from = heroSpin(seen, rng); if (re && good(BY_ID.get(from)!).v < .3) { re--; from = heroSpin(seen, rng); } const k = good(BY_ID.get(from)!).k; h.taken.push({ attr: k, from, value: BY_ID.get(from)!.attr[k] }); }
+  for (let open = openTakes(h); open.length; open = openTakes(h)) {
+    const rated = open.some(k => !isBody(k)), pick = (id: string): Take | undefined => { const b = bodyOf(id) && open.find(isBody); if (!rated) return b; const g = good(BY_ID.get(id)!); return g.v >= .3 ? g.k : b; };
+    let from = heroSpin(seen, open, rng), k = pick(from); if (!k && re) { re--; from = heroSpin(seen, open, rng); k = pick(from); }
+    k ??= good(BY_ID.get(from)!).k; h.taken.push({ attr: k, from, value: valueOf(from, k)! });
+  }
   h.name = `New ${POS_NAME[pos]}`; return build(h, id);
 }
 /** The four places left once `hero` has his. */

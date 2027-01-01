@@ -5,7 +5,9 @@ import type { LineupPlayer, Player, Pos, Slot, StatKey, TeamSetup } from '../../
 import { db } from '../../../shared/db.ts';
 import { activeSynergies } from '../../../shared/synergy.ts';
 import { openSlot, POSITIONS, slotPos, SLOTS } from '../../../shared/roster.ts';
-import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, PosTeam, reducedMotion, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot, TeamText } from '../ui.tsx';
+import { bodyText } from './body.tsx';
+import { flick, roll, travel } from './roll.ts';
+import { ActiveList, CoachName, effectsText, Empty, nf, PlayerDialog, PlayerName, plural, POS, PosTeam, school, STAT, StatRow, STATS, teammatesIn, teamName, Headshot, TeamText } from '../ui.tsx';
 
 /** The one thing to do now, and your team beside it (below it on a phone). */
 export const Frame = ({ title, help, children, side, wide, above }: { title: ReactNode; help?: ReactNode; children: ReactNode; side?: ReactNode; wide?: boolean; above?: ReactNode }) =>
@@ -98,7 +100,7 @@ export function Built({ t, built, mode, bare }: { t: Pick<TeamSetup, 'lineup'> &
   const steps = built ?? [], picks = steps.filter(b => b.kind === 'player'), stats = steps.filter(b => b.kind === 'stat'), coach = t.coachId ? db.coaches.get(t.coachId) : undefined;
   const how = (id: string) => { const i = picks.findIndex(b => b.id === id), b = picks[i]; return !b ? '' : mode === 'create' ? 'Rebuilt' : b.price !== undefined ? nf(b.price) : WHEN[mode] ? `${WHEN[mode]} ${(mode === 'spin' ? steps : picks).indexOf(b) + 1}` : ''; };
   const order = [...t.lineup].sort((a, b) => { const i = (x: LineupPlayer) => { const k = picks.findIndex(p => p.id === x.player.id); return k < 0 ? 99 : k; }; return i(a) - i(b); });
-  return <>{stats.length > 0 && <><h3>{t.lineup.find(l => l.player.id === picks[0]?.id)?.player.name} was rebuilt from</h3><ul className="rows took">{stats.map((b, i) => { const from = db.players.get(b.id); return <li key={i}><span className="label">{b.stat?.toUpperCase()}</span><b>{b.value}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : 'Unknown'}</span></li>; })}</ul></>}
+  return <>{stats.length > 0 && <><h3>{t.lineup.find(l => l.player.id === picks[0]?.id)?.player.name} was rebuilt from</h3><ul className="rows took">{stats.map((b, i) => { const from = db.players.get(b.id); if (b.stat === 'height' || b.stat === 'weight') return <li key={i} className="body"><span className="label">{b.stat}</span><span><b>{bodyText(b.stat, b.value!)}</b>{from && <small>{from.name}, <TeamText n={teamName(from)} /></small>}</span></li>; return <li key={i}><span className="label">{b.stat?.toUpperCase()}</span><b>{b.value}</b><span>{from ? <>{from.name}<small>, <TeamText n={teamName(from)} /></small></> : 'Unknown'}</span></li>; })}</ul></>}
     {!bare && <ul className="rows built">{order.map(l => <li key={l.player.id}><span className="label">{l.slot === 'SUB' ? 'Sub' : l.slot.replace(/\d/, '')}</span><PlayerName player={l.player} sub={[l.player.id === t.captainId && 'captain', l.player.id === t.aceId && 'ace'].filter(Boolean).join(', ')} /><span className="muted">{how(l.player.id)}</span><b>{l.player.total}</b></li>)}
       {coach && <li><span className="label">Coach</span><CoachName coach={coach} />{mode === 'spin' && steps.some(b => b.kind === 'coach') && <span className="muted">Spin {steps.findIndex(b => b.kind === 'coach') + 1}</span>}</li>}</ul>}</>;
 }
@@ -116,13 +118,17 @@ export function LimitBid({ min, max, busy, passed, onBid }: { min: number; max: 
 export const Climb = ({ price, limit }: { price: number; limit: number }) => <div className="countdown climb"><span className="bar"><i style={{ width: `${Math.min(100, price / limit * 100)}%` }} /></span><b>Your top: {nf(limit)}</b></div>;
 /** Milliseconds each call stays on screen: a short bidding war is slow, a long one speeds up, never over about 3 seconds in all. */
 export const callPace = (calls: number) => Math.min(420, 2800 / Math.max(1, calls));
-/** A strip that slides to its last item. The result was already decided by the server. */
-export function Reel<T>({ items, render, onDone, label, ms = 2200 }: { items: T[]; render: (t: T) => ReactNode; onDone: () => void; label: string; ms?: number }) {
-  const ref = useRef<HTMLDivElement>(null), done = useRef(onDone), [rest, setRest] = useState(false); done.current = onDone;
+/** A strip that rolls to its last item and settles there. The result was already decided by the server. A tap ends it at once. */
+export function Reel({ items, render, onDone, label, ms = 2300 }: { items: string[]; render: (t: string) => ReactNode; onDone: () => void; label: string; ms?: number }) {
+  const ref = useRef<HTMLDivElement>(null), pin = useRef<HTMLElement>(null), done = useRef(onDone), skip = useRef(() => {}), [rest, setRest] = useState(false), key = items.join(); done.current = onDone;
   useEffect(() => {
-    const el = ref.current!, last = el.lastElementChild as HTMLElement, x = last.offsetLeft + last.offsetWidth / 2, d = reducedMotion() ? 0 : ms;
-    const a = el.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-x}px)` }], { duration: d, easing: 'cubic-bezier(.12,.72,.16,1)', fill: 'forwards' });
-    const t = setTimeout(() => setRest(true), d), u = setTimeout(() => done.current(), d + 700); return () => { a.cancel(); clearTimeout(t); clearTimeout(u); };
-  }, [items, ms]);
-  return <div className={rest ? 'reel rest' : 'reel'} role="img" aria-label={label}><div className="reel-strip" ref={ref}>{items.map((t, i) => <div className="reel-cell" key={i}>{render(t)}</div>)}</div></div>;
+    setRest(false); const el = ref.current!, cells = [...el.children] as HTMLElement[], w = cells[0]!.offsetWidth, goal = items.length - 1, from = Math.min(3, goal) * w + w / 2, way = goal * w + w / 2 - from, over = way ? w * .2 / way : 0; let at = -1, soft = 0, was = from, then = performance.now();
+    const r = roll(ms, 600, u => {
+      const x = from + way * travel(u, over), now = performance.now(), i = Math.floor(x / w), speed = Math.abs(x - was) / Math.max(1, now - then); was = x; then = now;
+      el.style.transform = `translateX(${-x}px)`; const blur = u < 1 ? Math.min(2, Math.floor(speed * .8)) : 0; if (blur !== soft) { soft = blur; el.parentElement!.style.filter = blur ? `blur(${blur}px)` : ''; }
+      if (i !== at) { cells[at]?.classList.remove('mid'); cells[i]?.classList.add('mid'); if (at >= 0 && u < 1) flick(pin.current, 24); at = i; }
+    }, () => setRest(true), () => done.current());
+    skip.current = r.skip; return () => { r.stop(); for (const c of cells) c.classList.remove('mid'); };
+  }, [key, ms]);
+  return <div className={rest ? 'reel rest' : 'reel'} role="img" aria-label={label} onClick={() => skip.current()}><div className="reel-window"><div className="reel-strip" ref={ref}>{[...items, ...items.slice(0, 3)].map((t, i) => <div className="reel-cell" key={i}>{render(t)}</div>)}</div></div><i className="reel-pin" ref={pin} /></div>;
 }

@@ -1,6 +1,7 @@
 /** How the computer decides. Every function sees only what the API shows a user in the same step. */
 import type { CreateView, DreamView } from '../../shared/api.ts';
 import type { Coach, Player, Pos, StatKey } from '../../shared/types.ts';
+import { isBody } from '../../shared/body.ts';
 import { db, STATS } from '../../shared/db.ts';
 import { fitValue, roleValue } from '../../shared/ai.ts';
 import type { Rng } from '../../shared/rng.ts';
@@ -40,6 +41,9 @@ export const decideCreate = (hero: Player): Decide => (step, view, rng) => {
   if (step === 'setup') return { type: 'setup', name: hero.name, pos: hero.pos };
   if (step === 'spin') return { type: 'spin' };
   if (step === 'sign') return { type: 'offer', schoolId: v.offers![0]!.schoolId };
-  const p = db.players.get(v.landed!)!, w = weight(hero.pos), best = top(v.remaining, k => w[k] * (p.stats[k] - mean(k)) + off(rng, MISJUDGE.create));
+  const p = db.players.get(v.landed!)!, w = weight(hero.pos), stats = v.remaining.filter(k => !isBody(k)) as StatKey[], body = v.remaining.find(isBody); if (!stats.length) return { type: 'take', key: body! };
+  const best = top(stats, k => w[k] * (p.stats[k] - mean(k)) + off(rng, MISJUDGE.create));
+  // a poor match is where height and weight cost him least
+  if (body && best.v < 1.5) return { type: 'take', key: body };
   return v.rerollsLeft && best.v < 1.5 ? { type: 'reroll' } : { type: 'take', key: best.x };
 };

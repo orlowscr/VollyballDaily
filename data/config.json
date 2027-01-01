@@ -10,7 +10,7 @@
   "rankedRunsPerDay": 1,
   "draft": { "teams": 16, "rumbleRounds": 4 },
   "auction": { "rivals": 5, "budget": 1000, "minBid": 10, "increments": [10, 25, 50], "timerSeconds": 15, "graceSeconds": 5, "extraLots": 0 },
-  "create": { "spins": 6, "rerolls": 3 },
+  "create": { "spins": 8, "rerolls": 3 },
   "dream": { "coachDeal": 3, "poolSize": 4, "rerolls": 3 },
   "points": {
     "matchWin": 5,
