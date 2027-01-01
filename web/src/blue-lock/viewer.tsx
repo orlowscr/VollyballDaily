@@ -5,12 +5,13 @@ import type { Ev, Line, Match } from '../../../universes/blue-lock/engine.ts';
 import { TACTICS, type Player } from '../../../universes/blue-lock/rules.ts';
 import { Choice, reducedMotion, Section, Tabs } from '../ui.tsx';
 import { look, paint, viewFor, type View } from './draw.ts';
-import { Chemistry, Club, Compare, Face, Five, Name, PlayerDialog } from './parts.tsx';
+import { Chemistry, Club, Compare, Face, Five, Formation5, Name, PlayerDialog } from './parts.tsx';
+import { MatchLeaders } from './stats.tsx';
 import type { Live } from '../online/live.tsx';
 type Speed = '1' | '2' | '4' | '8';
 const clock = (t: number) => `${Math.floor(Math.max(0, t) / 60)}:${String(Math.floor(Math.max(0, t)) % 60).padStart(2, '0')}`;
 export function Viewer({ m, you, stage, back, seed, live }: { m: Match; you: 0 | 1 | null; stage: string; back: ReactNode; seed?: string; live?: Live }) {
-  const calm = useMemo(reducedMotion, []), [t, setT] = useState(0), [playing, setPlaying] = useState(!calm && !live), [together, setTogether] = useState(!!live), shared = useRef(live), [speed, setSpeed] = useState<Speed>('1'), [seen, setSeen] = useState(0), [tab, setTab] = useState<'stats' | 'teams'>('stats'), [open, setOpen] = useState<Player | null>(null);
+  const calm = useMemo(reducedMotion, []), [t, setT] = useState(0), [playing, setPlaying] = useState(!calm && !live), [together, setTogether] = useState(!!live), shared = useRef(live), [speed, setSpeed] = useState<Speed>('1'), [seen, setSeen] = useState(0), [tab, setTab] = useState<'stats' | 'top' | 'teams'>('stats'), [open, setOpen] = useState<Player | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), deck = useRef<HTMLDivElement>(null), view = useRef<View>(viewFor(360, 480)), now = useRef(0), style = useMemo(() => look(m, you, calm), [m, you, calm]);
   const said = useMemo(() => commentate(m), [m]), end = m.seconds, ended = t >= end, late = m.events.find(e => e.type === 'extra')?.t, shownEnd = late !== undefined && Math.max(t, seen) < late ? late : end, [l, r] = you === 1 ? [1, 0] as const : [0, 1] as const;
   const score = useMemo(() => m.events.findLast(e => e.type === 'goal' && e.t <= t)?.score ?? [0, 0] as [number, number], [m, t]);
@@ -44,9 +45,9 @@ export function Viewer({ m, you, stage, back, seed, live }: { m: Match; you: 0 |
           <button className="btn" disabled={t === 0} onClick={() => { go(0); setPlaying(true); }}>Restart</button><button className="btn" disabled={ended} onClick={() => { setPlaying(false); go(end); }}>Skip match</button>{ended && back}</>}</div></div></div>
       <aside className="calls"><h2 className="label">Commentary</h2><ol>{lines.length ? [...lines].reverse().slice(0, ended ? 400 : 60).map(x => <li key={x.t + x.text} className={(x.big ? 'big' : '') + (you === x.side && !['half', 'extra', 'end'].includes(x.ev.type) ? ' mine' : '')} style={{ borderColor: style.colors[x.side] }}><small>{clock(x.t)}</small>{x.text}</li>) : <li>The teams are ready.</li>}</ol></aside></div>
     <div className="run-col">{ended && <Final m={m} l={l} r={r} name={name} />}
-      <Tabs label="Match information" value={tab} onChange={setTab} options={[{ id: 'stats', name: ended ? 'Player stats' : 'So far' }, { id: 'teams', name: 'Teams' }]} />
-      {tab === 'stats' ? ended ? <div className="split">{[l, r].map(s => <Box key={s} m={m} s={s} title={name(s)} />)}</div> : <SoFar m={m} t={t} l={l} r={r} name={name} />
-        : <><Compare a={m.teams[l]} b={m.teams[r]} youA={you === l} youB={you === r} /><div className="split">{[l, r].map(s => <Section key={s} title={name(s)}><Five side={m.teams[s]} onOpen={setOpen} /><h3 className="near">Chemistry</h3><Chemistry list={m.teams[s].players} /></Section>)}</div></>}
+      <Tabs label="Match information" value={tab} onChange={setTab} options={[{ id: 'stats', name: ended ? 'Player stats' : 'So far' }, ...(ended ? [{ id: 'top' as const, name: 'Top players' }] : []), { id: 'teams', name: 'Teams' }]} />
+      {tab === 'top' && ended ? <MatchLeaders m={m} me={you} /> : tab !== 'teams' ? ended ? <div className="split">{[l, r].map(s => <Box key={s} m={m} s={s} title={name(s)} />)}</div> : <SoFar m={m} t={t} l={l} r={r} name={name} />
+        : <><Compare a={m.teams[l]} b={m.teams[r]} youA={you === l} youB={you === r} /><div className="split">{[l, r].map(s => <Section key={s} title={name(s)}><p className="fine near">{m.teams[s].formation}, {TACTICS[m.teams[s].tactic].name.toLowerCase()}.</p><Formation5 slots={m.teams[s].players} formation={m.teams[s].formation} color={m.teams[s].color} you={you === s} /><h3 className="near">Players</h3><Five side={m.teams[s]} onOpen={setOpen} /><h3 className="near">Chemistry</h3><Chemistry list={m.teams[s].players} /></Section>)}</div></>}
       {seed && <p className="fine more">Match seed {seed}. The same teams with the same seed play the same match.</p>}{!ended && !together && <div className="row more">{back}</div>}</div>
     {open && <PlayerDialog p={open} onClose={() => setOpen(null)} />}</div>;
 }
@@ -57,7 +58,7 @@ function SoFar({ m, t, l, r, name }: { m: Match; t: number; l: 0 | 1; r: 0 | 1; 
 function Final({ m, l, r, name }: { m: Match; l: 0 | 1; r: 0 | 1; name: NameOf }) {
   const sum = (s: number, k: keyof Line) => m.lines.slice(s * 5, s * 5 + 5).reduce((n, x) => n + x[k], 0), pc = (s: number) => `${Math.round(sum(s, 'completed') / Math.max(1, sum(s, 'passes')) * 100)}%`, best = [...m.teams[0].players, ...m.teams[1].players][m.best]!, b = m.lines[m.best]!, row = (w: string, k: keyof Line): [string, number, number] => [w, sum(l, k), sum(r, k)];
   return <div className="final"><div className="final-top"><h2>{m.winner === null ? 'It ends level' : <>{name(m.winner)} win</>} {m.score[l]}–{m.score[r]}</h2>{(m.decided || m.extra) && <p className="muted">{m.decided ? 'Level after extra time, decided by shots on target.' : 'Decided in extra time.'}</p>}</div>
-    <div className="panel mvp"><Face p={best} size={56} /><div className="grow"><span className="label">Best player</span><Name p={best} /></div><span>{b.rating.toFixed(1)}</span></div>
+    <div className="panel mvp"><Face p={best} size={56} /><div className="grow"><span className="label">MVP</span><Name p={best} /></div><span>{b.rating.toFixed(1)}</span></div>
     <Table l={l} r={r} name={name} rows={[['Possession', `${m.possession[l]}%`, `${m.possession[r]}%`], row('Shots', 'shots'), row('On target', 'onTarget'), row('Passes', 'passes'), ['Passes completed', pc(l), pc(r)], row('Dribbles won', 'dribbles'), row('Tackles', 'tackles'), row('Interceptions', 'intercepts'), row('Blocks', 'blocks'), ['Team overall', m.ratings[l], m.ratings[r]]]} /></div>;
 }
 const COLS: [string, string, keyof Line][] = [['G', 'goals', 'goals'], ['A', 'assists', 'assists'], ['SH', 'shots', 'shots'], ['DR', 'dribbles won', 'dribbles'], ['TK', 'tackles', 'tackles'], ['IN', 'interceptions', 'intercepts']];

@@ -28,6 +28,6 @@ export const blueLock: Game = {
   over: cup => (cup as Cup).done,
   setTeam(cup, r) { const c = cup as Cup, i = c.teams.findIndex(x => x.id === r.id); c.teams[i] = teamOf(r); },
   /** The screens know the viewer's team by one fixed name. */
-  cupFor(cup, me) { const c = cup as Cup, as = (id: string) => id === me ? USER : id; return { ...c, teams: c.teams.map(t => ({ ...t, id: as(t.id) })), groups: c.groups.map(g => g.map(as)), fixtures: c.fixtures.map(f => ({ ...f, a: as(f.a), b: as(f.b), ...(f.win ? { win: as(f.win) } : {}) })), places: Object.fromEntries(Object.entries(c.places).map(([k, v]) => [as(k), v])) }; },
+  cupFor(cup, me) { const c = cup as Cup, as = (id: string) => id === me ? USER : id; return { ...c, teams: c.teams.map(t => ({ ...t, id: as(t.id) })), groups: c.groups.map(g => g.map(as)), fixtures: c.fixtures.map(f => ({ ...f, a: as(f.a), b: as(f.b), ...(f.win ? { win: as(f.win) } : {}) })), places: Object.fromEntries(Object.entries(c.places).map(([k, v]) => [as(k), v])), ...(c.tally ? { tally: Object.fromEntries(Object.entries(c.tally).map(([k, v]) => [as(k), v])) } : {}) }; },
   matchFor(log, me) { const m = log as Match; return { side: m.teams[0].id === me ? 0 : m.teams[1].id === me ? 1 : null, log: { ...m, seed: '' } }; },
 };

@@ -4,6 +4,7 @@ import { db } from './db.ts';
 import { makeRng } from './rng.ts';
 import { simulateMatch } from './engine.ts';
 import { bestPlan } from './ai.ts';
+import { count, values, VOLLEY } from './leaders.ts';
 
 export const PLACEMENT_LABEL: Record<string, string> = { champion: 'Champion', runnerUp: 'Runner-up', semi: 'Semi-finalist', quarter: 'Quarter-finalist', r16: 'Round of 16', rumble: 'Rumble Stage', groups: 'Group Stage', qualifying: 'Qualifying', league: 'League Stage', qualified: 'Qualified', out: 'Did not qualify' };
 
@@ -41,7 +42,7 @@ export function createTournament(format: FormatId, teams: TeamSetup[], userTeamI
   else if (format === 'spin20') first = tableStage('qualifying', 'Qualifying', pots(ids.slice(8), 2), 4);
   else if (format === 'qualifier4') first = koStage('q1', 'Opening Round', [[ids[0]!, ids[3]!], [ids[1]!, ids[2]!]]);
   else first = koStage('r16', 'Round of 16', bracketPairs(ids));
-  const t: Tournament = { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {}, ...(people ? { people } : {}) }; choosePlans(t); return t;
+  const t: Tournament = { format, seed, teams, userTeamId, stages: [first], stageIdx: 0, roundIdx: 0, done: false, placements: {}, tally: {}, ...(people ? { people } : {}) }; choosePlans(t); return t;
 }
 /**
  * Some computer teams adapt to the opponent's last gameplan as soon as a round is drawn, so the plan shown before a match is the plan played.
@@ -67,6 +68,7 @@ export function playRound(t: Tournament, /** sees every match */ each?: (m: Matc
   for (const f of rd.fixtures) {
     const m = simulateMatch(team(t, f.a), team(t, f.b), f.bestOf, `${t.seed}:${f.id}`);
     f.result = { winner: m.winner, sets: m.sets, setsWon: m.setsWon, mvpId: m.mvpId };
+    f.plans = [m.teams[0].plan, m.teams[1].plan]; if (t.tally) for (const l of m.lines) if (l.rating) count(t.tally, l.side ? f.b : f.a, l.id, l.rating, values(VOLLEY, l)); // no rating: he never touched the ball
     each?.(m, f); if (f.a === t.userTeamId || f.b === t.userTeamId) out = { userMatch: m, fixture: f };
     for (const g of st.groups ?? []) { if (!g.teamIds.includes(f.a)) continue; [f.a, f.b].forEach((id, s) => { const r = g.table.find(x => x.teamId === id)!, won = m.winner === s; r[won ? 'w' : 'l']++; r.sw += m.setsWon[s]!; r.sl += m.setsWon[1 - s]!; for (const p of m.sets) { r.pf += p[s]!; r.pa += p[1 - s]!; } }); g.table = sortTable(g.table, t.teams.map(x => x.id)); }
   }

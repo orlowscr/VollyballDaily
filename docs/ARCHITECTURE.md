@@ -27,4 +27,6 @@ The Blue Lock engine returns events and position frames; the viewer and the comm
 To add a universe: a folder in `universes/`, one entry like `BLUE_LOCK` in `server/universe.ts`, pages in `web/src/`, a theme under `html[data-universe=<id>]` and a tab in `web/src/app.tsx`.
 Rooms: there is one state per room, on the server. `GET /api/rooms/:code?tag=` waits up to 15 seconds for a change, and every action returns the new state. Contracts are in `shared/online.ts`.
 A room view holds only what that person may know: never the coming auction players, another person's Dream Team choices or an unspun result. Clocks are times on the server, settled whenever the room is read. Picks, spins and bids name their turn or lot, so a late or repeated one is refused.
+Player stats: `playRound` in each game adds every match to the tournament's `tally` (`shared/leaders.ts`) and notes how both teams played on the fixture. Ranking is by average match rating; players with fewer than half of the most matches come last.
+
 Leaderboard rule: attempts are unlimited; only the first run *started* per mode per game day is ranked. Unranked runs earn no Rally Points.

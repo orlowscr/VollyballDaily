@@ -1,5 +1,6 @@
 /** Shared data contracts. Everything here is plain JSON-serialisable data. */
 import type { Body } from './body.ts';
+import type { Tally } from './leaders.ts';
 export type Pos = 'S' | 'OH' | 'OPP' | 'MB' | 'LI';
 /** Six starters plus one substitute. A libero may only occupy SUB. */
 export type Slot = 'S' | 'OH1' | 'OH2' | 'OPP' | 'MB1' | 'MB2' | 'SUB';
@@ -140,6 +141,7 @@ export interface Fixture {
   id: string; a: string; b: string; bestOf: 3 | 5; label?: string;
   result?: { winner: Side; sets: [number, number][]; setsWon: [number, number]; mvpId: string };
   matchId?: string; // set when a full replay is stored
+  /** gameplans the two teams played */ plans?: [PlanId, PlanId];
 }
 export interface StandingRow { teamId: string; w: number; l: number; sw: number; sl: number; pf: number; pa: number }
 export interface Stage {
@@ -154,6 +156,7 @@ export interface Tournament {
   stages: Stage[]; stageIdx: number; roundIdx: number; done: boolean;
   /** stage id where each eliminated team stopped; champion -> 'champion', runner-up -> 'runnerUp' */
   placements: Record<string, string>;
+  /** every player's numbers so far; absent in tournaments from before they were kept */ tally?: Tally;
   /** teams that qualified (qualifier4 only) */
   qualified?: string[];
 }

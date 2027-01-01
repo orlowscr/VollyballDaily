@@ -99,7 +99,7 @@ input, select {
 .board-modes { margin-bottom: 24px; }
 .board-modes .choice { display: grid; grid-template-columns: repeat(6, 1fr); } .board-modes .choice button { padding-inline: 4px; }
 /* leaderboard: one block per person */
-.standings { display: grid; gap: 12px; }
+ol.standings { display: grid; gap: 12px; }
 .standings > li { min-width: 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
 .standings > .mine { border-color: var(--accent); box-shadow: inset 4px 0 var(--accent); }
 .st-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 16px; }

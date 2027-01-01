@@ -11,6 +11,7 @@ import { Built, BUILT_HOW, Court, Frame } from '../modes/shared.tsx';
 import { ActiveList, Loading, Ratings, Section, outOf5, TeamText, You } from '../ui.tsx';
 import { Bracket, fillRounds, type BracketRound, type BracketSide } from '../bracket.tsx';
 import { fitter, PlanPicker } from './lineup.tsx';
+import { TourStats, TourTeam } from './stats.tsx';
 
 const builtOf = (run: RunView, id: string): BuildStep[] | undefined => { const v = run.view; return v.kind === 'spin' ? v.field.find(f => f.teamId === id)?.built : v.rivals.find(r => r.id === id)?.built; };
 export default function Tour({ run, act, busy }: RunApi) {
@@ -49,11 +50,15 @@ function Playoffs({ t }: { t: Tournament }) {
   const known = names.map(([id, name]): BracketRound => ({ name, games: t.stages.find(s => s.id === id)?.rounds[0]!.fixtures.map(f => ({ key: f.id, watch: f.matchId && `/match/${f.matchId}`, note: f.result?.sets.map(x => x.join('–')).join(', '), now: !f.result, sides: ([f.a, f.b].map((x, i) => ({ name: <TeamText n={teamOf(t, x)?.name} />, score: f.result?.setsWon[i], won: f.result?.winner === i, you: x === t.userTeamId }))) as unknown as [BracketSide, BracketSide] })) ?? [] }));
   return <Section title="Playoff bracket"><Bracket rounds={fillRounds(known, names.map(x => x[1]))} champion={champ && <Name t={t} id={champ} />} /></Section>;
 }
-export const Stages = ({ t }: { t: Tournament }) => <>{t.format !== 'qualifier4' && <Playoffs t={t} />}{[...t.stages].reverse().filter(s => t.format === 'qualifier4' || s.kind === 'table').map(s => <Section key={s.id} title={s.name}>{s.kind === 'table' ? <Tables t={t} s={s} /> : <div className="games">{s.rounds.flatMap(r => r.fixtures).map(f => <Game key={f.id} t={t} f={f} />)}</div>}</Section>)}</>;
-function Tables({ t, s }: { t: Tournament; s: Stage }) {
+/** Bracket, tables and results, then the stats and every team. Stats come before the tables once it is over. */
+export function Stages({ t }: { t: Tournament }) {
+  const [team, setTeam] = useState<string | null>(null), stats = <TourStats t={t} onTeam={setTeam} />;
+  return <>{t.format !== 'qualifier4' && <Playoffs t={t} />}{t.done && stats}{[...t.stages].reverse().filter(s => t.format === 'qualifier4' || s.kind === 'table').map(s => <Section key={s.id} title={s.name}>{s.kind === 'table' ? <Tables t={t} s={s} onTeam={setTeam} /> : <div className="games">{s.rounds.flatMap(r => r.fixtures).map(f => <Game key={f.id} t={t} f={f} />)}</div>}</Section>)}{!t.done && stats}{team && <TourTeam key={team} t={t} id={team} onClose={() => setTeam(null)} />}</>;
+}
+function Tables({ t, s, onTeam }: { t: Tournament; s: Stage; onTeam: (id: string) => void }) {
   const many = s.groups!.length > 1, mineFirst = [...s.groups!].sort((a, b) => Number(b.teamIds.includes(t.userTeamId)) - Number(a.teamIds.includes(t.userTeamId))), mine = mineFirst[0]!;
   const table = (g: typeof mine) => <table key={g.name} className="standings"><caption>{many && `${g.name}. `}Top {g.advance} go through.</caption><thead><tr><th scope="col">Team</th><th scope="col" className="num">W</th><th scope="col" className="num">L</th><th scope="col" className="num">Sets</th><th scope="col" className="num opt">Points</th></tr></thead>
-    <tbody>{g.table.map((r, i) => <tr key={r.teamId} className={(r.teamId === t.userTeamId ? 'me' : '') + (i === g.advance - 1 ? ' cut' : '')}><th scope="row"><Name t={t} id={r.teamId} /></th><td className="num">{r.w}</td><td className="num">{r.l}</td><td className="num">{r.sw}–{r.sl}</td><td className="num opt">{r.pf}–{r.pa}</td></tr>)}</tbody></table>;
+    <tbody>{g.table.map((r, i) => <tr key={r.teamId} className={(r.teamId === t.userTeamId ? 'me' : '') + (i === g.advance - 1 ? ' cut' : '')}><th scope="row"><button type="button" className="team-open" onClick={() => onTeam(r.teamId)}><Name t={t} id={r.teamId} /></button></th><td className="num">{r.w}</td><td className="num">{r.l}</td><td className="num">{r.sw}–{r.sl}</td><td className="num opt">{r.pf}–{r.pa}</td></tr>)}</tbody></table>;
   const played = s.rounds.filter(r => r.fixtures.some(f => f.result)).reverse();
   return <>{table(mine)}{many && <details className="fold"><summary>Other groups</summary><div className="split">{mineFirst.slice(1).map(table)}</div></details>}
     {played.length > 0 && <details className="fold"><summary>Results</summary>{played.map(r => <div key={r.name}><h3>{r.name}</h3><div className="games">{r.fixtures.filter(f => f.result && (!many || mine.teamIds.includes(f.a))).map(f => <Game key={f.id} t={t} f={f} />)}</div></div>)}</details>}</>;
